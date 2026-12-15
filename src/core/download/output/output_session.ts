@@ -42,6 +42,7 @@ export class OutputSession {
     readonly outputBasePath: string;
 
     private readonly tracks = new Map<DownloadTrackId, OutputTrack>();
+    private requiredMuxer?: Muxer;
     private muxedOutputPath?: string;
 
     constructor(readonly config: OutputSessionConfig) {
@@ -59,7 +60,7 @@ export class OutputSession {
         writeTaskMetadata(path.resolve(this.tempPath, TASK_METADATA_FILENAME), metadata);
     }
 
-    configureTracks(metadata: readonly SourceTrack[], container: MediaContainer): void {
+    async configureTracks(metadata: readonly SourceTrack[], container: MediaContainer): Promise<void> {
         for (const track of metadata) {
             const trackTempPath = path.resolve(this.tempPath, track.id);
             const plannedOutputPath = this.createTrackOutputPath(track, metadata.length, container);
@@ -87,6 +88,8 @@ export class OutputSession {
             if (!metadata.some(({ mediaTrack }) => mediaTrack.type !== "subtitle")) {
                 throw new Error("Select an audio or video track to mux with the selected subtitles.");
             }
+            // Verify muxer availability before downloading media so subtitle sessions fail fast.
+            this.requiredMuxer = await this.selectRequiredMuxer(MATROSKA_CONTAINER);
         }
         for (const track of this.tracks.values()) {
             fs.mkdirSync(track.tempPath);
@@ -195,42 +198,40 @@ export class OutputSession {
         );
     }
 
+    private async selectRequiredMuxer(container: MediaContainer): Promise<Muxer> {
+        const candidates = this.config.muxers.filter(
+            ({ outputContainer }) => outputContainer.extension === container.extension,
+        );
+        const muxer = await selectAvailableMuxer(candidates, true);
+        if (!muxer) {
+            throw new Error(
+                "MKV subtitle muxing requires FFmpeg on PATH or a configured MKV muxer that preserves timestamps.",
+            );
+        }
+        return muxer;
+    }
+
     private async muxTrackArtifacts(artifacts: readonly TrackArtifact[]): Promise<void> {
-        const requiredContainer = [...this.tracks.values()].some(
-            ({ metadata }) => metadata.mediaTrack.type === "subtitle",
-        )
-            ? MATROSKA_CONTAINER
-            : undefined;
+        const requiredMuxer = this.requiredMuxer;
         const hasVideo = artifacts.some((artifact) => artifact.mediaTrack.type === "video");
         const hasAudio = artifacts.some((artifact) => artifact.mediaTrack.type === "audio");
-        if (!requiredContainer && (!hasVideo || !hasAudio)) {
+        if (!requiredMuxer && (!hasVideo || !hasAudio)) {
             return;
         }
-        if (requiredContainer && artifacts.length !== this.tracks.size) {
+        if (requiredMuxer && artifacts.length !== this.tracks.size) {
             throw new Error("Cannot mux subtitles because a selected track produced no output.");
         }
         if (artifacts.some((artifact) => artifact.outputPaths.length !== 1)) {
             // Split runs do not carry enough timing information to pair cross-track gaps safely.
-            if (requiredContainer) {
+            if (requiredMuxer) {
                 throw new Error("Cannot mux subtitles because a selected track was split into multiple output files.");
             }
             logger.warning("Skip muxing because at least one track was split into multiple output files.");
             return;
         }
 
-        const candidates = requiredContainer
-            ? this.config.muxers.filter(
-                  ({ outputContainer }) => outputContainer.extension === requiredContainer.extension,
-              )
-            : this.config.muxers;
-        const preserveTimestamps = requiredContainer !== undefined;
-        const muxer = await selectAvailableMuxer(candidates, preserveTimestamps);
+        const muxer = requiredMuxer ?? (await selectAvailableMuxer(this.config.muxers));
         if (!muxer) {
-            if (requiredContainer) {
-                throw new Error(
-                    "MKV subtitle muxing requires FFmpeg on PATH or a configured MKV muxer that preserves timestamps.",
-                );
-            }
             logger.warning("No available muxer was found. Keep the independently merged track files.");
             return;
         }

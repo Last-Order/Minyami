@@ -117,7 +117,7 @@ export class DownloadSession {
 
             // Manifest and output must agree on the immutable track set before observers see `parsed`.
             this.manifest.registerTracks(metadata.tracks);
-            this.output.configureTracks(metadata.tracks, metadata.container);
+            await this.output.configureTracks(metadata.tracks, metadata.container);
             this.output.writeTaskMetadata(this.createTaskMetadata(metadata.container, metadata.tracks));
             this.events.emit("parsed");
             if (this.cancellation !== "none") {
@@ -453,7 +453,7 @@ export class DownloadSession {
     private fail(error: unknown): void {
         this.state = { kind: "failed" };
         logger.error("Aborted due to critical error.", error as Error);
-        if (this.source.continuous && this.output.tempPath) {
+        if ((this.source.continuous || this.output.getOutputPaths().length > 0) && this.output.tempPath) {
             logger.info(`Your temporary files are located at [${path.resolve(this.output.tempPath)}]`);
         }
         this.events.emit("critical-error", error);

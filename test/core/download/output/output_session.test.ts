@@ -43,7 +43,7 @@ describe("staged output session", () => {
                     muxers: [new MkvmergeMuxer(runner)],
                 });
                 await session.allocateWorkspace();
-                session.configureTracks(
+                await session.configureTracks(
                     [
                         { id: "video", sourcePath: "custom://video", mediaTrack: { id: "video", type: "video" } },
                         { id: "audio", sourcePath: "custom://audio", mediaTrack: { id: "audio", type: "audio" } },
@@ -100,7 +100,7 @@ describe("staged output session", () => {
                 muxers: [],
             });
             await session.allocateWorkspace();
-            session.configureTracks(
+            await session.configureTracks(
                 [{ id: "main", sourcePath: "custom://test", mediaTrack: { id: "main", type: "video" } }],
                 MPEG_TS_CONTAINER,
             );
@@ -152,7 +152,7 @@ describe("staged output session", () => {
                 ],
             });
             await session.allocateWorkspace();
-            session.configureTracks(
+            await session.configureTracks(
                 ["video", "audio"].map((id) => ({
                     id,
                     sourcePath: "custom://test",
