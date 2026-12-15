@@ -22,6 +22,11 @@ export function mergeCliOptions(options: CliOptions, fileOptions: Readonly<Recor
 
 /** Explicitly adapts CLI names and policies to the compatibility-sensitive core API. */
 export function createCliDownloadConfiguration(options: CliOptions): CliDownloadConfiguration {
+    const skipSubtitlesReasons = [
+        options.slice ? "--slice is enabled" : undefined,
+        options.noMerge ? "--no-merge is enabled" : undefined,
+    ].filter((reason): reason is string => Boolean(reason));
+    const skipSubtitlesReason = skipSubtitlesReasons.length ? skipSubtitlesReasons.join(" and ") : undefined;
     return {
         live: !!options.live,
         slice: options.slice,
@@ -39,7 +44,9 @@ export function createCliDownloadConfiguration(options: CliOptions): CliDownload
             keepTemporaryFiles: !!options.keep,
             keepEncryptedChunks: !!options.keepEncryptedChunks,
             explicitKeys: options.key ? parseExplicitKeyArguments(options.key) : undefined,
-            streamSelector: selectStreamInteractively,
+            streamSelector: skipSubtitlesReason
+                ? (catalog) => selectStreamInteractively(catalog, { skipSubtitlesReason })
+                : selectStreamInteractively,
         },
     };
 }

@@ -32,25 +32,44 @@ interface AudioChoice {
     readonly selected: boolean;
 }
 
+export interface InteractiveStreamSelectionOptions {
+    /** Reason subtitle selection is unavailable for this invocation (for example `--slice` or `--no-merge`). */
+    readonly skipSubtitlesReason?: string;
+}
+
 const TRACK_DETAIL_SEPARATOR = " · ";
 
 /** Selects tracks through the CLI while preserving source-defined compatibility boundaries. */
-export async function selectStreamInteractively(catalog: StreamCatalog): Promise<TrackSelection | undefined> {
+export async function selectStreamInteractively(
+    catalog: StreamCatalog,
+    options?: InteractiveStreamSelectionOptions,
+): Promise<TrackSelection | undefined> {
     const defaultSelection = selectDefaultStream(catalog);
     if (!defaultSelection) {
         return undefined;
     }
 
+    const skipSubtitlesReason = options?.skipSubtitlesReason;
     const videoChoices = createVideoChoices(catalog);
-    if (videoChoices.length === 0 && catalog.options.length === 1 && !getSubtitleTracks(catalog.options[0]).length) {
-        return defaultSelection;
+    if (videoChoices.length === 0 && catalog.options.length === 1) {
+        const option = catalog.options[0];
+        if (!getSubtitleTracks(option).length) {
+            return defaultSelection;
+        }
+        if (skipSubtitlesReason) {
+            logger.warning(`Skipping subtitle selection because ${skipSubtitlesReason}.`);
+            return defaultSelection;
+        }
     }
-    if (
-        videoChoices.length === 1 &&
-        !createAudioChoices(videoChoices[0].value.option).length &&
-        !getSubtitleTracks(videoChoices[0].value.option).length
-    ) {
-        return [videoChoices[0].value.track];
+    if (videoChoices.length === 1 && !createAudioChoices(videoChoices[0].value.option).length) {
+        const option = videoChoices[0].value.option;
+        if (!getSubtitleTracks(option).length) {
+            return [videoChoices[0].value.track];
+        }
+        if (skipSubtitlesReason) {
+            logger.warning(`Skipping subtitle selection because ${skipSubtitlesReason}.`);
+            return [videoChoices[0].value.track];
+        }
     }
 
     if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -64,7 +83,7 @@ export async function selectStreamInteractively(catalog: StreamCatalog): Promise
             return undefined;
         }
         const tracks = option.tracks.filter((track) => track.type !== "subtitle");
-        return selectSubtitles(option, tracks);
+        return selectSubtitles(option, tracks, skipSubtitlesReason);
     }
 
     const selectedVideo = await selectVideo(videoChoices);
@@ -74,7 +93,7 @@ export async function selectStreamInteractively(catalog: StreamCatalog): Promise
 
     const audioChoices = createAudioChoices(selectedVideo.option);
     if (audioChoices.length === 0) {
-        return selectSubtitles(selectedVideo.option, [selectedVideo.track]);
+        return selectSubtitles(selectedVideo.option, [selectedVideo.track], skipSubtitlesReason);
     }
 
     const response = await prompts({
@@ -90,10 +109,14 @@ export async function selectStreamInteractively(catalog: StreamCatalog): Promise
 
     // The second prompt is derived from the selected option so it cannot cross a manifest compatibility boundary.
     const selectedAudioSet = new Set(selectedAudios);
-    return selectSubtitles(selectedVideo.option, [
-        selectedVideo.track,
-        ...audioChoices.filter((choice) => selectedAudioSet.has(choice.value)).map((choice) => choice.value),
-    ]);
+    return selectSubtitles(
+        selectedVideo.option,
+        [
+            selectedVideo.track,
+            ...audioChoices.filter((choice) => selectedAudioSet.has(choice.value)).map((choice) => choice.value),
+        ],
+        skipSubtitlesReason,
+    );
 }
 
 function getSubtitleTracks(option: StreamOption): readonly SubtitleTrack[] {
@@ -103,9 +126,14 @@ function getSubtitleTracks(option: StreamOption): readonly SubtitleTrack[] {
 async function selectSubtitles(
     option: StreamOption,
     tracks: readonly MediaTrack[],
+    skipSubtitlesReason?: string,
 ): Promise<TrackSelection | undefined> {
     const subtitles = getSubtitleTracks(option);
     if (!subtitles.length) {
+        return optionSelection(tracks);
+    }
+    if (skipSubtitlesReason) {
+        logger.warning(`Skipping subtitle selection because ${skipSubtitlesReason}.`);
         return optionSelection(tracks);
     }
     const response = await prompts({
@@ -113,9 +141,7 @@ async function selectSubtitles(
         name: "subtitles",
         message: "Select subtitle tracks",
         choices: subtitles.map((track) => ({
-            title: [track.name || track.id, track.language, track.isForced ? "Forced" : undefined]
-                .filter(Boolean)
-                .join(TRACK_DETAIL_SEPARATOR),
+            title: formatSubtitleTrack(track),
             value: track,
             selected: true,
         })),
@@ -124,6 +150,14 @@ async function selectSubtitles(
     return selected
         ? optionSelection([...tracks, ...subtitles.filter((track) => selected.includes(track))])
         : undefined;
+}
+
+function formatSubtitleTrack(track: SubtitleTrack): string {
+    const label = track.name || track.language || track.id;
+    const primary = track.language && track.language !== label ? `${label} (${track.language})` : label;
+    return [primary, track.role, track.isDefault ? "Default" : undefined, track.isForced ? "Forced" : undefined]
+        .filter(Boolean)
+        .join(TRACK_DETAIL_SEPARATOR);
 }
 
 function optionSelection(tracks: readonly MediaTrack[]): TrackSelection | undefined {

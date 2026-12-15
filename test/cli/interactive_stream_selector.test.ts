@@ -132,7 +132,14 @@ describe("interactive stream selector", () => {
 
     test("checks every compatible subtitle by default and accepts a subset", async () => {
         setTTY(true);
-        const english: SubtitleTrack = { id: "en", type: "subtitle", name: "English", language: "en" };
+        const english: SubtitleTrack = {
+            id: "en",
+            type: "subtitle",
+            name: "en",
+            language: "en",
+            role: "public.accessibility.describes-music-and-sound",
+            isDefault: true,
+        };
         const japanese: SubtitleTrack = {
             id: "ja",
             type: "subtitle",
@@ -149,14 +156,17 @@ describe("interactive stream selector", () => {
             ],
         };
         promptMock.mockImplementation(async (question) => {
-            const prompt = question as { name: string; choices: Array<{ value: unknown; selected?: boolean }> };
+            const prompt = question as {
+                name: string;
+                choices: Array<{ title: string; value: unknown; selected?: boolean }>;
+            };
             if (prompt.name === "video") {
                 return { video: prompt.choices[0].value };
             }
             expect(prompt).toMatchObject({ name: "subtitles", type: "multiselect" });
-            expect(prompt.choices.map(({ value, selected }) => [value, selected])).toEqual([
-                [english, true],
-                [japanese, true],
+            expect(prompt.choices.map(({ title, value, selected }) => [title, value, selected])).toEqual([
+                ["en · public.accessibility.describes-music-and-sound · Default", english, true],
+                ["Japanese (ja) · Forced", japanese, true],
             ]);
             return { subtitles: [japanese] };
         });
@@ -164,6 +174,40 @@ describe("interactive stream selector", () => {
         await expect(selectStreamInteractively(subtitles)).resolves.toEqual([highVideo, japanese]);
         setTTY(false);
         await expect(selectStreamInteractively(subtitles)).resolves.toEqual([highVideo]);
+    });
+
+    test("skips subtitle prompts with a warning when subtitles are disabled for the invocation", async () => {
+        setTTY(true);
+        const warning = jest.spyOn(logger, "warning").mockImplementation(() => undefined);
+        const english: SubtitleTrack = { id: "en", type: "subtitle", name: "English", language: "en" };
+        const singleVideoWithSubtitles: StreamCatalog = {
+            tracks: [highVideo, english],
+            options: [{ id: "high", tracks: [highVideo, english], bandwidth: 2400000 }],
+        };
+        const multiVideoWithSubtitles: StreamCatalog = {
+            tracks: [lowVideo, highVideo, english],
+            options: [
+                { id: "low", tracks: [lowVideo, english], bandwidth: 800000 },
+                { id: "high", tracks: [highVideo, english], bandwidth: 2400000 },
+            ],
+        };
+
+        await expect(
+            selectStreamInteractively(singleVideoWithSubtitles, { skipSubtitlesReason: "--slice is enabled" }),
+        ).resolves.toEqual([highVideo]);
+        expect(promptMock).not.toHaveBeenCalled();
+        expect(warning).toHaveBeenCalledWith("Skipping subtitle selection because --slice is enabled.");
+
+        promptMock.mockImplementation(async (question) => {
+            const prompt = question as { name: string; choices: Array<{ value: unknown }> };
+            expect(prompt.name).toBe("video");
+            return { video: prompt.choices[0].value };
+        });
+        await expect(
+            selectStreamInteractively(multiVideoWithSubtitles, { skipSubtitlesReason: "--no-merge is enabled" }),
+        ).resolves.toEqual([highVideo]);
+        expect(promptMock).toHaveBeenCalledTimes(1);
+        expect(warning).toHaveBeenCalledWith("Skipping subtitle selection because --no-merge is enabled.");
     });
 
     test("selects a sole option without prompting", async () => {
