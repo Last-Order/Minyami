@@ -21,6 +21,7 @@ const KEY_TAG = "#EXT-X-KEY";
 const MAP_TAG = "#EXT-X-MAP";
 const BYTE_RANGE_TAG = "#EXT-X-BYTERANGE";
 const ENDLIST_TAG = "#EXT-X-ENDLIST";
+const DISCONTINUITY_TAG = "#EXT-X-DISCONTINUITY";
 const I_FRAMES_ONLY_TAG = "#EXT-X-I-FRAMES-ONLY";
 const SEGMENT_TAG = "#EXTINF";
 
@@ -49,6 +50,7 @@ export function parseMediaPlaylist(options: HLSParseOptions): HLSMediaPlaylist {
     let mediaSegmentCount = 0;
     let totalDuration = 0;
     let hasEndList = false;
+    let hasDiscontinuity = false;
     const hasIFramesOnly = lines.some((line) => line.startsWith(I_FRAMES_ONLY_TAG));
     let warnedAboutEncryption = false;
     const pending: PendingMediaSegment = {};
@@ -80,6 +82,10 @@ export function parseMediaPlaylist(options: HLSParseOptions): HLSMediaPlaylist {
                 throw new HLSParseError("Multiple byte ranges apply to one media segment");
             }
             pending.byteRange = parseByteRange(getTagBody(currentLine), HLSSegmentKind.Media);
+            continue;
+        }
+        if (currentLine === DISCONTINUITY_TAG) {
+            hasDiscontinuity = true;
             continue;
         }
         if (currentLine.startsWith(I_FRAMES_ONLY_TAG)) {
@@ -153,7 +159,7 @@ export function parseMediaPlaylist(options: HLSParseOptions): HLSMediaPlaylist {
         segments,
         keys: [...keys.values()],
         hasEndList,
-        ...(lines.includes("#EXT-X-DISCONTINUITY") ? { hasDiscontinuity: true } : {}),
+        ...(hasDiscontinuity ? { hasDiscontinuity: true } : {}),
         totalDuration,
         averageSegmentDuration: totalDuration / mediaSegmentCount,
     };

@@ -57,14 +57,18 @@ export class HLSSource implements DownloadSource {
             this.prepared = true;
             return { cancelled: true };
         }
-        const hasSubtitles = selectedTracks.some(({ mediaTrack }) => mediaTrack.type === "subtitle");
+        const orderedTracks = [
+            ...selectedTracks.filter(({ mediaTrack }) => mediaTrack.type !== "subtitle"),
+            ...selectedTracks.filter(({ mediaTrack }) => mediaTrack.type === "subtitle"),
+        ];
+        const hasSubtitles = orderedTracks.some(({ mediaTrack }) => mediaTrack.type === "subtitle");
         if (hasSubtitles && this.options.slice) {
             throw new Error("HLS subtitle muxing requires a full download. Remove --slice or deselect the subtitles.");
         }
 
         // Each selected Media Playlist owns independent sequence/dedup state even when tracks share one master.
         this.cursors = await Promise.all(
-            selectedTracks.map(async (selected) => {
+            orderedTracks.map(async (selected) => {
                 const playlist = selected.initialPlaylist ?? (await this.loadSelectedMediaPlaylist(selected));
                 if (hasSubtitles && playlist.hasDiscontinuity) {
                     throw new Error("HLS subtitle muxing requires media playlists without timeline discontinuities.");

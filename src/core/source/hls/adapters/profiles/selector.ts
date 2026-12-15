@@ -3,17 +3,15 @@ import {
     HLSInitializationSegment,
     HLSMediaPlaylist,
     HLSMediaSegment,
-    HLSSegment,
     HLSSegmentKind,
 } from "@/core/source/hls/playlist/parser";
 import { DownloadSourceHttpClient } from "@/core/source/types";
-import { getAbortSignal } from "@/utils/abort";
 import { fmp4HLSProfile } from "./fmp4";
 import { mpegTsHLSProfile } from "./mpeg_ts";
 import { packedAacHLSProfile } from "./packed_aac";
+import { probeSegmentPrefix } from "./probe";
 import { HLSProfileAdapter } from "./types";
 
-const PROBE_BYTE_COUNT = 16 * 1024;
 // ITU-T H.222.0 section 2.4.3 fixes Transport Stream packets at 188 bytes and sync_byte at 0x47.
 // https://www.itu.int/rec/T-REC-H.222.0/en
 const TS_PACKET_SIZE = 188;
@@ -275,25 +273,6 @@ function classifyMedia(data: Buffer): HLSProfileKind | undefined {
         // A malformed Packed Audio candidate is not evidence for any supported profile.
     }
     return undefined;
-}
-
-async function probeSegmentPrefix(segment: HLSSegment, http: DownloadSourceHttpClient): Promise<Buffer> {
-    const offset = segment.byteRange?.offset ?? 0;
-    // Bound both bandwidth and parsing work, while never reading beyond an explicit segment byte range.
-    const length = Math.min(segment.byteRange?.length ?? PROBE_BYTE_COUNT, PROBE_BYTE_COUNT);
-    const response = await http.request<ArrayBuffer>(segment.url, {
-        responseType: "arraybuffer",
-        headers: {
-            Range: `bytes=${offset}-${offset + length - 1}`,
-            "Accept-Encoding": "identity",
-        },
-        signal: getAbortSignal(),
-    });
-    const body = Buffer.from(response.data);
-    // A 206 body already starts at the requested offset. If the origin ignored Range and returned the full resource,
-    // apply the absolute byte-range offset locally before enforcing the probe length.
-    const rangedBody = response.status === 206 || offset === 0 ? body : body.subarray(offset);
-    return rangedBody.subarray(0, length);
 }
 
 function readIsoBmffBoxHeader(data: Buffer, offset: number): IsoBmffBoxHeader | undefined {

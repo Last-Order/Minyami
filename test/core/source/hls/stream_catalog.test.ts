@@ -93,7 +93,7 @@ describe("HLS stream catalog", () => {
         const master = parseMasterPlaylist({
             content: [
                 "#EXTM3U",
-                '#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS="mp4a.40.2"',
+                '#EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS="mp4a.40.2,wvtt"',
                 "https://media.example/audio.m3u8",
             ].join("\n"),
         });
@@ -105,8 +105,29 @@ describe("HLS stream catalog", () => {
                 id: "audio-primary-1",
                 type: "audio",
                 bandwidth: 128000,
-                codecs: ["mp4a.40.2"],
+                codecs: ["mp4a.40.2", "wvtt"],
             },
         ]);
+    });
+
+    test("rejects subtitle renditions without URI or missing referenced subtitle groups", () => {
+        expect(() =>
+            parseMasterPlaylist({
+                playlistUrl: "https://media.example/master.m3u8",
+                content: [
+                    "#EXTM3U",
+                    '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="English"',
+                    '#EXT-X-STREAM-INF:BANDWIDTH=10000,SUBTITLES="subs"',
+                    "main.m3u8",
+                ].join("\n"),
+            }),
+        ).toThrow("Missing URI for HLS subtitle rendition");
+
+        expect(() =>
+            parseMasterPlaylist({
+                playlistUrl: "https://media.example/master.m3u8",
+                content: ["#EXTM3U", '#EXT-X-STREAM-INF:BANDWIDTH=10000,SUBTITLES="missing"', "main.m3u8"].join("\n"),
+            }),
+        ).toThrow("Missing subtitle renditions for group missing");
     });
 });
