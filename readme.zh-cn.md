@@ -5,7 +5,7 @@
 ## 运行要求
 
 - Node.js 24 或更高版本，推荐使用活跃的 LTS 版本。
-- `mkvmerge` 或 `ffmpeg` 为可选依赖。如需混流独立音视频轨道，请安装其中一个并将其加入 `PATH`。
+- `mkvmerge` 或 `ffmpeg` 为可选依赖，用于混流独立音视频轨道。如需下载并混流 HLS WebVTT 字幕到 `.mkv`，请安装 `ffmpeg` 并将其加入 `PATH`。
 - 解密 fMP4/CMAF `SAMPLE-AES`（`cbcs`）播放列表时，需确保 Bento4 `mp4decrypt` 位于 `PATH` 中。
 
 ## 安装
@@ -141,7 +141,7 @@ const downloader = createArchiveDownloader("https://example.com/master.m3u8", {
 await downloader.download();
 ```
 
-未设置 `streamSelector` 时，库会选择最高带宽选项中的全部轨道。
+未设置 `streamSelector` 时，库会选择最高带宽选项中除字幕外的全部轨道。如需下载并混流 HLS WebVTT 字幕，请在 `streamSelector` 中一并返回同一选项内的字幕轨道（需要 `PATH` 中存在 `ffmpeg`，或配置带有 `preservesTimestamps: true` 的 MKV 混流器）。
 
 ## 常见问题
 

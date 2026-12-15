@@ -7,7 +7,7 @@
 ## Requirements
 
 - Node.js 24 or newer; an active LTS release is recommended.
-- `mkvmerge` or `ffmpeg` is optional. Install either one and add it to `PATH` if you need to mux separate audio and video tracks.
+- `mkvmerge` or `ffmpeg` is optional for muxing separate audio and video tracks. Install `ffmpeg` and add it to `PATH` if you also want to download and mux HLS WebVTT subtitles into `.mkv`.
 - Bento4 `mp4decrypt` must be available in `PATH` to decrypt fMP4/CMAF `SAMPLE-AES` (`cbcs`) playlists.
 
 ## Installation
@@ -143,7 +143,7 @@ const downloader = createArchiveDownloader("https://example.com/master.m3u8", {
 await downloader.download();
 ```
 
-When `streamSelector` is omitted, the library selects all tracks from the highest-bandwidth option.
+When `streamSelector` is omitted, the library selects the non-subtitle tracks from the highest-bandwidth option. To download and mux HLS WebVTT subtitles, return the desired subtitle tracks from the same option in `streamSelector` (requires `ffmpeg` on `PATH` or a configured MKV muxer with `preservesTimestamps: true`).
 
 ## FAQ
 
