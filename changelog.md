@@ -1,15 +1,19 @@
 # Changelog
 
-## Unreleased
+## 6.0.0-beta.13
 
 ### Added
 
 -   Download and mux selected HLS WebVTT subtitle renditions into one MKV using FFmpeg. Interactive variant selection
-    checks all compatible subtitle tracks by default. Library selectors can choose subtitle tracks from the same option.
+    checks all compatible subtitle tracks by default (and skips subtitle prompts with a warning when `--slice` or
+    `--no-merge` is set). Library selectors can choose subtitle tracks from the same option, while omitting
+    `streamSelector` continues to select only non-subtitle tracks.
 
 ### Changed
 
 -   Use Node.js terminal color detection for logs. Warning colors now follow stderr.
+-   Validate FFmpeg MKV subtitle muxer availability and HLS WebVTT subtitle format before downloading media chunks, and
+    report the temporary workspace path when an archive download fails after creating recoverable outputs.
 
 ## 6.0.0-beta.12
 
