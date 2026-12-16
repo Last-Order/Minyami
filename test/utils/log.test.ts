@@ -1,11 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import logger from "@/utils/log";
 
 describe("ConsoleLogger", () => {
     afterEach(() => {
-        jest.restoreAllMocks();
+        vi.restoreAllMocks();
     });
 
     test("colors terminal warnings even when stdout is redirected", () => {
@@ -35,7 +35,7 @@ describe("ConsoleLogger", () => {
     });
 
     test("shows an error cause without requiring debug mode", () => {
-        const output = jest.spyOn(console, "info").mockImplementation(() => undefined);
+        const output = vi.spyOn(console, "info").mockImplementation(() => undefined);
 
         logger.error("Aborted due to critical error.", new Error("Invalid encryption key."));
 
@@ -45,8 +45,8 @@ describe("ConsoleLogger", () => {
     });
 
     test("suppresses only progress until every display is released and restores it once", () => {
-        const info = jest.spyOn(console, "info").mockImplementation(() => undefined);
-        const warning = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+        const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+        const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
         const releaseFirst = logger.suppressProgressLogs();
         const releaseSecond = logger.suppressProgressLogs();
 

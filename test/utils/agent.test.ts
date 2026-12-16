@@ -1,6 +1,6 @@
-import { describe, expect, test } from "@jest/globals";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import { SocksProxyAgent } from "socks-proxy-agent";
+import { describe, expect, test } from "vitest";
 import { createProxyAgent, parseWindowsInternetSettings } from "@/utils/agent";
 
 describe("createProxyAgent", () => {

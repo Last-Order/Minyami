@@ -1,4 +1,4 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { BandwidthMonitor } from "@/core/download/session/bandwidth_monitor";
 
 describe("BandwidthMonitor", () => {

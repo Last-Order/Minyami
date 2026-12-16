@@ -3,7 +3,7 @@ import * as fs from "fs";
 import * as http from "http";
 import { AddressInfo } from "net";
 import * as path from "path";
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { createDownloader } from "@/core/download/downloader";
 import { createHLSSource } from "@/core/source/hls";
 import { PlaylistLoader } from "@/core/source/hls/playlist/loader";
@@ -223,12 +223,12 @@ describe("HLSSource", () => {
                 createAudioRendition("Japanese", "ja", "https://media.example/ja.m3u8"),
             ],
         } as const;
-        jest.spyOn(PlaylistLoader.prototype, "load")
+        vi.spyOn(PlaylistLoader.prototype, "load")
             .mockResolvedValueOnce(master)
             .mockResolvedValueOnce(emptyMediaPlaylist())
             .mockResolvedValueOnce(emptyMediaPlaylist());
         let selectedTracks: TrackSelection | undefined;
-        const streamSelector = jest.fn<StreamSelector>(async (catalog) => {
+        const streamSelector = vi.fn<StreamSelector>(async (catalog) => {
             expect(catalog.options).toHaveLength(1);
             expect(catalog.options[0].tracks.map((track) => track.type)).toEqual(["video", "audio", "audio"]);
             expect(catalog.options[0].tracks[2]).toMatchObject({ name: "Japanese", language: "ja" });
@@ -332,7 +332,7 @@ describe("HLSSource", () => {
     });
 
     test("treats an undefined track selection as normal cancellation", async () => {
-        jest.spyOn(PlaylistLoader.prototype, "load").mockResolvedValueOnce({
+        vi.spyOn(PlaylistLoader.prototype, "load").mockResolvedValueOnce({
             kind: HLSPlaylistKind.Master,
             variants: [createVariant("https://media.example/low.m3u8", 800000)],
             audioRenditions: [],
@@ -357,7 +357,7 @@ describe("HLSSource", () => {
     });
 
     test("rejects a selected nested master playlist", async () => {
-        const loader = jest.spyOn(PlaylistLoader.prototype, "load");
+        const loader = vi.spyOn(PlaylistLoader.prototype, "load");
         const variant = createVariant("https://media.example/nested.m3u8", 1000000);
         const master = { kind: HLSPlaylistKind.Master, variants: [variant], audioRenditions: [] } as const;
         loader.mockResolvedValueOnce(master).mockResolvedValueOnce(master);

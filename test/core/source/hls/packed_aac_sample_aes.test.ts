@@ -2,7 +2,7 @@ import * as crypto from "crypto";
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { createDownloader } from "@/core/download/downloader";
 import { createHLSSource } from "@/core/source/hls";
 import { withTempDirectory } from "../../../helpers/filesystem";

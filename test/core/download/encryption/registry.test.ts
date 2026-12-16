@@ -1,4 +1,4 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { Aes128CbcHandler } from "@/core/download/encryption/aes_128_cbc/handler";
 import { EncryptionHandlerRegistry } from "@/core/download/encryption/registry";
 import { KeyStore } from "@/core/download/infrastructure/key_store";

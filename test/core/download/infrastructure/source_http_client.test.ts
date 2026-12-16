@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { normalizeDownloaderConfig } from "@/core/download/config";
 import { DownloadHttpClient } from "@/core/download/infrastructure/http_client";
 import { RetryingSourceHttpClient } from "@/core/download/infrastructure/source_http_client";
@@ -7,7 +7,7 @@ describe("RetryingSourceHttpClient", () => {
     test.each([1, 3])("preserves the final request error after %i attempts", async (maxAttempts) => {
         const http = new DownloadHttpClient(normalizeDownloaderConfig());
         const failure = new Error("source unavailable");
-        const request = jest.spyOn(http, "request").mockRejectedValue(failure);
+        const request = vi.spyOn(http, "request").mockRejectedValue(failure);
         const sourceHttp = new RetryingSourceHttpClient(http, maxAttempts);
 
         await expect(sourceHttp.request("https://example.com/key")).rejects.toBe(failure);
@@ -16,7 +16,7 @@ describe("RetryingSourceHttpClient", () => {
 
     test("applies one consistent maximum-attempt policy outside sources", async () => {
         const http = new DownloadHttpClient(normalizeDownloaderConfig());
-        const get = jest
+        const get = vi
             .spyOn(http, "get")
             .mockRejectedValueOnce(new Error("first failure"))
             .mockResolvedValueOnce({ data: "ok" } as any);
@@ -31,7 +31,7 @@ describe("RetryingSourceHttpClient", () => {
     test("does not retry a cancelled source request", async () => {
         const http = new DownloadHttpClient(normalizeDownloaderConfig());
         const abort = new AbortController();
-        const get = jest.spyOn(http, "get").mockImplementation(async () => {
+        const get = vi.spyOn(http, "get").mockImplementation(async () => {
             abort.abort();
             throw new Error("cancelled");
         });

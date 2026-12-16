@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { DownloadManifest } from "@/core/download/session/manifest";
 
 describe("DownloadManifest", () => {
@@ -27,7 +27,7 @@ describe("DownloadManifest", () => {
         manifest.recordSuccessful(tasks[0]);
         manifest.recordSuccessful(tasks[1]);
         manifest.recordDropped(tasks[2]);
-        jest.spyOn(Date, "now").mockReturnValue(5_000);
+        vi.spyOn(Date, "now").mockReturnValue(5_000);
 
         expect(tasks.map(({ id, trackIndex, filename }) => ({ id, trackIndex, filename }))).toEqual([
             { id: 0, trackIndex: 0, filename: "000000_init.mp4" },

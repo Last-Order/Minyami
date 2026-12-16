@@ -17,11 +17,11 @@
     "scripts": {
         "build": "tsdown",
         "typecheck": "tsc --noEmit",
-        "test": "jest",
-        "test:watch": "jest --watch",
-        "test:coverage": "jest --coverage",
-        "lint": "prettier ./src/**/* ./test/**/* ./jest.config.js ./tsdown.config.mjs ./tsconfig*.json ./.github/workflows/*.yml --check",
-        "lint-fix": "prettier ./src/**/* ./test/**/* ./jest.config.js ./tsdown.config.mjs ./tsconfig*.json ./.github/workflows/*.yml --write",
+        "test": "vitest run",
+        "test:watch": "vitest",
+        "test:coverage": "vitest run --coverage",
+        "lint": "prettier ./src/**/* ./test/**/* vitest.config.mjs ./tsdown.config.mjs ./tsconfig*.json ./.github/workflows/*.yml --check",
+        "lint-fix": "prettier ./src/**/* ./test/**/* vitest.config.mjs ./tsdown.config.mjs ./tsconfig*.json ./.github/workflows/*.yml --write",
         "prepare": "husky install"
     },
     "bin": {
@@ -52,13 +52,13 @@
         "@types/node": "^24.13.3",
         "@types/prompts": "^2.4.9",
         "@types/react": "^19.3.0",
+        "@vitest/coverage-v8": "^4.1.12",
         "husky": "^7.0.2",
-        "jest": "^30.5.2",
         "lint-staged": "^11.1.2",
         "prettier": "^3.9.6",
-        "ts-jest": "^29.4.15",
         "tsdown": "^0.22.14",
-        "typescript": "^6.0.3"
+        "typescript": "^6.0.3",
+        "vitest": "^4.1.12"
     },
     "lint-staged": {
         "./{src,test}/**/*.ts": "npm run lint"

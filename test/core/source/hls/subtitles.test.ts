@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi, type Mock } from "vitest";
 import { createArchiveDownloader } from "@/core/archive";
 import { createLiveDownloader } from "@/core/live";
 import { MATROSKA_CONTAINER, MP4_CONTAINER } from "@/core/media_container";
@@ -63,7 +63,7 @@ async function withSubtitleServer(
     }
 }
 
-function createMockMkvMuxer(mux: jest.Mock<Muxer["mux"]> = jest.fn<Muxer["mux"]>()): Muxer {
+function createMockMkvMuxer(mux: Mock<Muxer["mux"]> = vi.fn<Muxer["mux"]>()): Muxer {
     return {
         name: "mkv",
         outputContainer: MATROSKA_CONTAINER,
@@ -77,8 +77,8 @@ describe("HLS WebVTT subtitle downloads", () => {
     test("assembles mapped cues in a single MKV with video and every selected subtitle", async () => {
         await withSubtitleServer(async (url) => {
             await withTempDirectory("minyami-subtitles-", async (directory) => {
-                const unsupported = jest.fn<Muxer["isAvailable"]>().mockResolvedValue(true);
-                const mux = jest.fn<Muxer["mux"]>().mockImplementation(async ({ inputs, outputPath }) => {
+                const unsupported = vi.fn<Muxer["isAvailable"]>().mockResolvedValue(true);
+                const mux = vi.fn<Muxer["mux"]>().mockImplementation(async ({ inputs, outputPath }) => {
                     expect(inputs.map(({ mediaTrack }) => mediaTrack.type)).toEqual(["video", "subtitle", "subtitle"]);
                     expect(inputs[2].mediaTrack).toMatchObject({ language: "ja", isForced: true });
                     expect(fs.readFileSync(inputs[0].inputPath, "utf8")).toBe("video");
@@ -221,7 +221,7 @@ describe("HLS WebVTT subtitle downloads", () => {
         await withSubtitleServer(
             async (url) => {
                 await withTempDirectory("minyami-subtitles-", async (directory) => {
-                    const mux = jest.fn<Muxer["mux"]>().mockImplementation(async ({ inputs, outputPath }) => {
+                    const mux = vi.fn<Muxer["mux"]>().mockImplementation(async ({ inputs, outputPath }) => {
                         expect(fs.readFileSync(inputs[1].inputPath, "utf8")).toBe(
                             "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nOpaque cue\n\n",
                         );
@@ -271,11 +271,11 @@ describe("HLS WebVTT subtitle downloads", () => {
     });
 
     test("reports temporary directory path when archive subtitle muxing fails with recoverable outputs", async () => {
-        const info = jest.spyOn(logger, "info").mockImplementation(() => undefined);
+        const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
         try {
             await withSubtitleServer(async (url) => {
                 await withTempDirectory("minyami-subtitles-", async (directory) => {
-                    const mux = jest.fn<Muxer["mux"]>().mockRejectedValue(new Error("ffmpeg failed"));
+                    const mux = vi.fn<Muxer["mux"]>().mockRejectedValue(new Error("ffmpeg failed"));
                     const downloader = createArchiveDownloader(url, {
                         tempDir: directory,
                         output: path.join(directory, "result"),
@@ -342,7 +342,7 @@ describe("HLS WebVTT subtitle downloads", () => {
     test("orders non-subtitle tracks ahead of subtitles regardless of selector return order", async () => {
         await withSubtitleServer(async (url) => {
             await withTempDirectory("minyami-subtitles-", async (directory) => {
-                const mux = jest.fn<Muxer["mux"]>().mockImplementation(async ({ inputs, outputPath }) => {
+                const mux = vi.fn<Muxer["mux"]>().mockImplementation(async ({ inputs, outputPath }) => {
                     expect(inputs.map(({ mediaTrack }) => mediaTrack.type)).toEqual(["video", "subtitle"]);
                     fs.writeFileSync(outputPath, "mux output");
                 });
@@ -411,7 +411,7 @@ describe("HLS WebVTT subtitle downloads", () => {
         await withSubtitleServer(
             async (url) => {
                 await withTempDirectory("minyami-subtitles-", async (directory) => {
-                    const mux = jest.fn<Muxer["mux"]>().mockImplementation(async ({ outputPath }) => {
+                    const mux = vi.fn<Muxer["mux"]>().mockImplementation(async ({ outputPath }) => {
                         fs.writeFileSync(outputPath, "mux output");
                     });
                     const downloader = createArchiveDownloader(url, {

@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { createDefaultMuxers, ExecutableRunner, FFmpegMuxer, MkvmergeMuxer, selectAvailableMuxer } from "@/core/muxer";
 import { ExecutableExitError } from "@/core/muxer/executable_runner";
 import logger from "@/utils/log";
@@ -74,10 +74,8 @@ describe("built-in muxers", () => {
 
     test("reports mkvmerge warnings without rejecting completed muxing", async () => {
         const runner = new RecordingRunner(["mkvmerge"]);
-        jest.spyOn(runner, "run").mockRejectedValue(
-            new ExecutableExitError("mkvmerge", 1, "Warning: check timestamps"),
-        );
-        const warning = jest.spyOn(logger, "warning").mockImplementation(() => undefined);
+        vi.spyOn(runner, "run").mockRejectedValue(new ExecutableExitError("mkvmerge", 1, "Warning: check timestamps"));
+        const warning = vi.spyOn(logger, "warning").mockImplementation(() => undefined);
 
         await expect(new MkvmergeMuxer(runner).mux(request)).resolves.toBeUndefined();
         expect(warning).toHaveBeenCalledWith(expect.stringContaining("Warning: check timestamps"));
@@ -89,7 +87,7 @@ describe("built-in muxers", () => {
         new Error("Executable could not be started"),
     ])("preserves mkvmerge process failures: %s", async (failure) => {
         const runner = new RecordingRunner(["mkvmerge"]);
-        jest.spyOn(runner, "run").mockRejectedValue(failure);
+        vi.spyOn(runner, "run").mockRejectedValue(failure);
 
         await expect(new MkvmergeMuxer(runner).mux(request)).rejects.toBe(failure);
     });
@@ -97,7 +95,7 @@ describe("built-in muxers", () => {
     test("continues to reject ffmpeg exit code 1", async () => {
         const runner = new RecordingRunner(["ffmpeg"]);
         const failure = new ExecutableExitError("ffmpeg", 1, "Invalid input");
-        jest.spyOn(runner, "run").mockRejectedValue(failure);
+        vi.spyOn(runner, "run").mockRejectedValue(failure);
 
         await expect(new FFmpegMuxer(runner).mux(request)).rejects.toBe(failure);
     });

@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { OutputSession } from "@/core/download/output/output_session";
 import { MPEG_TS_CONTAINER } from "@/core/media_container";
 import { ExecutableRunner, MkvmergeMuxer } from "@/core/muxer";
@@ -18,7 +18,7 @@ describe("staged output session", () => {
         "handles mkvmerge status $code with output '$content' without losing recoverable data",
         async ({ code, content, finishes }) => {
             await withTempDirectory("minyami-mkvmerge-status-", async (directory) => {
-                const warning = jest.spyOn(logger, "warning").mockImplementation(() => undefined);
+                const warning = vi.spyOn(logger, "warning").mockImplementation(() => undefined);
                 const runner: ExecutableRunner = {
                     async isAvailable() {
                         return true;

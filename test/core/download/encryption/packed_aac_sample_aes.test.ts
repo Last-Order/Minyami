@@ -1,7 +1,7 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { PackedAacSampleAesHandler } from "@/core/download/encryption/sample_aes/packed_aac/handler";
 import { withTempDirectory } from "../../../helpers/filesystem";
 

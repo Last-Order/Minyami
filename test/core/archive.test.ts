@@ -1,6 +1,6 @@
 import * as fs from "fs";
 import * as path from "path";
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { createArchiveDownloader } from "@/core/archive";
 import { ChunkDownloadedInfo } from "@/core/download/controller";
 import { withTempDirectory } from "../helpers/filesystem";

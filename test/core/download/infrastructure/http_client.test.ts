@@ -2,8 +2,8 @@ import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
 import { gzipSync } from "zlib";
-import { describe, expect, jest, test } from "@jest/globals";
 import axios, { AxiosAdapter } from "axios";
+import { describe, expect, test, vi } from "vitest";
 import { normalizeDownloaderConfig } from "@/core/download/config";
 import { DownloadHttpClient } from "@/core/download/infrastructure/http_client";
 import { withTempDirectory } from "../../../helpers/filesystem";
@@ -30,7 +30,7 @@ describe("DownloadHttpClient", () => {
         { kind: "Buffer", data: Buffer.from("complete downloaded chunk") },
         { kind: "ArrayBuffer", data: Uint8Array.from(Buffer.from("complete downloaded chunk")).buffer },
     ])("publishes a $kind response only after its pending disk write succeeds", async ({ data }) => {
-        const clock = jest.spyOn(performance, "now").mockReturnValue(1_000);
+        const clock = vi.spyOn(performance, "now").mockReturnValue(1_000);
         await withTempDirectory("minyami-http-pending-write-", async (directory) => {
             const destination = path.join(directory, "chunk.bin");
             const writeFile = fs.promises.writeFile;
@@ -42,7 +42,7 @@ describe("DownloadHttpClient", () => {
             const writeReleased = new Promise<void>((resolve) => {
                 releaseWrite = resolve;
             });
-            jest.spyOn(fs.promises, "writeFile").mockImplementationOnce(async (file, body, options) => {
+            vi.spyOn(fs.promises, "writeFile").mockImplementationOnce(async (file, body, options) => {
                 clock.mockReturnValue(30_000);
                 await writeFile(file, "partial");
                 notifyWriteStarted();
@@ -84,7 +84,7 @@ describe("DownloadHttpClient", () => {
             fs.writeFileSync(destination, "previous complete chunk");
             const writeFile = fs.promises.writeFile;
             const failure = new Error("disk full");
-            jest.spyOn(fs.promises, "writeFile").mockImplementationOnce(async (file) => {
+            vi.spyOn(fs.promises, "writeFile").mockImplementationOnce(async (file) => {
                 await writeFile(file, "partial");
                 throw failure;
             });
@@ -105,7 +105,7 @@ describe("DownloadHttpClient", () => {
             const destination = path.join(directory, "chunk.bin");
             const abort = new AbortController();
             const writeFile = fs.promises.writeFile;
-            jest.spyOn(fs.promises, "writeFile").mockImplementationOnce(async (file, body, options) => {
+            vi.spyOn(fs.promises, "writeFile").mockImplementationOnce(async (file, body, options) => {
                 await writeFile(file, body, options);
                 abort.abort();
             });

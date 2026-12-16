@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { readConfigFile } from "@/cli/config_file";
 import { runDownloadCommand } from "@/cli/download_command";
 import { installCliDownloadControls } from "@/cli/download_controls";
@@ -8,16 +8,16 @@ import { createLiveDownloader } from "@/core/live";
 import ProxyAgentHelper from "@/utils/agent";
 import logger from "@/utils/log";
 
-jest.mock("@/core/archive");
-jest.mock("@/core/live");
-jest.mock("@/cli/config_file");
-jest.mock("@/cli/download_controls", () => ({ installCliDownloadControls: jest.fn() }));
+vi.mock("@/core/archive");
+vi.mock("@/core/live");
+vi.mock("@/cli/config_file");
+vi.mock("@/cli/download_controls", () => ({ installCliDownloadControls: vi.fn() }));
 
 const controller: DownloadController = {
-    download: jest.fn<DownloadController["download"]>(),
-    stop: jest.fn<DownloadController["stop"]>(),
-    abort: jest.fn<DownloadController["abort"]>(),
-    getSnapshot: jest.fn<DownloadController["getSnapshot"]>(),
+    download: vi.fn<DownloadController["download"]>(),
+    stop: vi.fn<DownloadController["stop"]>(),
+    abort: vi.fn<DownloadController["abort"]>(),
+    getSnapshot: vi.fn<DownloadController["getSnapshot"]>(),
     on() {
         return controller;
     },
@@ -28,24 +28,24 @@ const controller: DownloadController = {
         return controller;
     },
 };
-const dispose = jest.fn<() => void>();
+const dispose = vi.fn<() => void>();
 const originalNoProxy = process.env.NO_PROXY;
 const originalExitCode = process.exitCode;
 
 beforeEach(() => {
     delete process.env.NO_PROXY;
     process.exitCode = undefined;
-    jest.mocked(controller.download).mockResolvedValue(undefined);
-    jest.mocked(readConfigFile).mockReturnValue({});
-    jest.mocked(createArchiveDownloader).mockReturnValue(controller);
-    jest.mocked(createLiveDownloader).mockReturnValue(controller);
-    jest.mocked(installCliDownloadControls).mockReturnValue(dispose);
-    jest.spyOn(ProxyAgentHelper, "disableProxy").mockImplementation(() => undefined);
-    jest.spyOn(ProxyAgentHelper, "readWindowsSystemProxy").mockResolvedValue(undefined);
-    jest.spyOn(ProxyAgentHelper, "readProxyConfigurationFromEnv").mockImplementation(() => undefined);
-    jest.spyOn(logger, "enableDebugMode").mockImplementation(() => undefined);
-    jest.spyOn(logger, "debug").mockImplementation(() => undefined);
-    jest.spyOn(logger, "error").mockImplementation(() => undefined);
+    vi.mocked(controller.download).mockResolvedValue(undefined);
+    vi.mocked(readConfigFile).mockReturnValue({});
+    vi.mocked(createArchiveDownloader).mockReturnValue(controller);
+    vi.mocked(createLiveDownloader).mockReturnValue(controller);
+    vi.mocked(installCliDownloadControls).mockReturnValue(dispose);
+    vi.spyOn(ProxyAgentHelper, "disableProxy").mockImplementation(() => undefined);
+    vi.spyOn(ProxyAgentHelper, "readWindowsSystemProxy").mockResolvedValue(undefined);
+    vi.spyOn(ProxyAgentHelper, "readProxyConfigurationFromEnv").mockImplementation(() => undefined);
+    vi.spyOn(logger, "enableDebugMode").mockImplementation(() => undefined);
+    vi.spyOn(logger, "debug").mockImplementation(() => undefined);
+    vi.spyOn(logger, "error").mockImplementation(() => undefined);
 });
 
 afterEach(() => {
@@ -59,7 +59,7 @@ afterEach(() => {
 
 describe("download command configuration", () => {
     test("applies config-file proxy and debug flags before starting a download", async () => {
-        jest.mocked(readConfigFile).mockReturnValue({ noProxy: true, verbose: true, threads: 8 });
+        vi.mocked(readConfigFile).mockReturnValue({ noProxy: true, verbose: true, threads: 8 });
 
         await runDownloadCommand("custom://archive", {});
 
@@ -77,7 +77,7 @@ describe("download command configuration", () => {
     });
 
     test("explicit false flags override configuration defaults", async () => {
-        jest.mocked(readConfigFile).mockReturnValue({ noProxy: true, verbose: true });
+        vi.mocked(readConfigFile).mockReturnValue({ noProxy: true, verbose: true });
 
         await runDownloadCommand("custom://archive", { noProxy: false, verbose: false });
 
@@ -88,7 +88,7 @@ describe("download command configuration", () => {
     });
 
     test("uses merged defaults to select the live downloader", async () => {
-        jest.mocked(readConfigFile).mockReturnValue({ live: true, noProxy: true });
+        vi.mocked(readConfigFile).mockReturnValue({ live: true, noProxy: true });
 
         await runDownloadCommand("custom://live", {});
 
@@ -98,7 +98,7 @@ describe("download command configuration", () => {
     });
 
     test("continues with CLI settings when no usable configuration defaults are available", async () => {
-        jest.mocked(readConfigFile).mockReturnValue({});
+        vi.mocked(readConfigFile).mockReturnValue({});
 
         await runDownloadCommand("custom://archive", { threads: 3, noProxy: true });
 
@@ -113,7 +113,7 @@ describe("download command configuration", () => {
     });
 
     test("still disposes controls after a runtime failure without reporting it twice", async () => {
-        jest.mocked(controller.download).mockRejectedValue(new Error("session already reported this"));
+        vi.mocked(controller.download).mockRejectedValue(new Error("session already reported this"));
 
         await runDownloadCommand("custom://archive", {});
 

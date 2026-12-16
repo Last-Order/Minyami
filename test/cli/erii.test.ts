@@ -1,5 +1,5 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import "../helpers/cli_rendering";
-import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { Erii, type TypedCommandHandler } from "erii";
 import type { MinyamiCliSchema } from "@/cli/schema";
 
@@ -10,12 +10,12 @@ interface TestCliSchema extends MinyamiCliSchema {
 /** Dependency contracts: changes here require reviewing CLI compatibility before upgrading Erii. */
 describe("Erii compatibility contracts", () => {
     const originalArgv = process.argv;
-    const handler = jest.fn<TypedCommandHandler<TestCliSchema, "download">>();
-    const otherHandler = jest.fn<TypedCommandHandler<TestCliSchema, "other">>();
-    const fallback = jest.fn<() => void>();
+    const handler = vi.fn<TypedCommandHandler<TestCliSchema, "download">>();
+    const otherHandler = vi.fn<TypedCommandHandler<TestCliSchema, "other">>();
+    const fallback = vi.fn<() => void>();
 
     beforeEach(() => {
-        jest.spyOn(console, "error").mockImplementation(() => undefined);
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
     });
 
     afterEach(() => {
@@ -132,7 +132,7 @@ describe("Erii compatibility contracts", () => {
     });
 
     test("converts numeric tokens to numbers before custom validation", () => {
-        const validate = jest.fn<(value: unknown, logger: (message: string) => void) => boolean>(() => true);
+        const validate = vi.fn<(value: unknown, logger: (message: string) => void) => boolean>(() => true);
         const cli = create(["-d", "video.m3u8", "--threads", "8"]);
         cli.addOption({ command: "download", name: "threads", argument: { name: "count", description: "", validate } });
         cli.okite();
@@ -153,7 +153,7 @@ describe("Erii compatibility contracts", () => {
     });
 
     test("omits rejected options but still dispatches once with valid options", () => {
-        const validate = jest.fn<(value: unknown, logger: (message: string) => void) => boolean>(() => false);
+        const validate = vi.fn<(value: unknown, logger: (message: string) => void) => boolean>(() => false);
         const cli = create(["-d", "video.m3u8", "--output", "bad?name", "--threads", "1.5", "--debug"]);
         cli.addOption({ command: "download", name: "output", argument: { name: "path", description: "", validate } });
         cli.addOption({

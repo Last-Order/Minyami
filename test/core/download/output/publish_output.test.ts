@@ -1,10 +1,10 @@
 import * as fs from "fs";
 import * as path from "path";
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { publishOutput } from "@/core/download/output/publish_output";
 import { withTempDirectory } from "../../../helpers/filesystem";
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => vi.restoreAllMocks());
 
 describe("output publication", () => {
     test("concurrent publications preserve existing files and each completed output", async () => {
@@ -28,7 +28,7 @@ describe("output publication", () => {
 
     test("copies exclusively across filesystems before removing the staged file", async () => {
         await withTempDirectory("minyami-publish-copy-", async (directory) => {
-            jest.spyOn(fs.promises, "link").mockRejectedValue(
+            vi.spyOn(fs.promises, "link").mockRejectedValue(
                 Object.assign(new Error("cross device"), { code: "EXDEV" }),
             );
             const source = path.join(directory, "staged");

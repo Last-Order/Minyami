@@ -1,7 +1,7 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { Aes128CbcHandler } from "@/core/download/encryption/aes_128_cbc/handler";
 import { withTempDirectory } from "../../../helpers/filesystem";
 

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { parseMediaPlaylist } from "@/core/source/hls/playlist/media";
 import { HLSKeyReferenceKind, HLSParseError, HLSPlaylistKind, HLSSegmentKind } from "@/core/source/hls/playlist/parser";
 

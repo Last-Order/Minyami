@@ -2,7 +2,7 @@ import * as fs from "fs";
 import * as http from "http";
 import { AddressInfo } from "net";
 import * as path from "path";
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { createLiveDownloader } from "@/core/live";
 import { withTempDirectory } from "../helpers/filesystem";
 import { close, listen, masterVariantChunks, withMasterPlaylistServer } from "../helpers/http";

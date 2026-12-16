@@ -1,4 +1,4 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { mergeAsyncIterables } from "@/core/source/merge_async_iterables";
 
 describe("mergeAsyncIterables", () => {

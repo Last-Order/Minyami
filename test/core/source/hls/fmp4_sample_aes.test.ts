@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { createDownloader } from "@/core/download/downloader";
 import { SystemMp4DecryptRunner } from "@/core/download/encryption/sample_aes/iso_bmff/runner";
 import { createHLSSource } from "@/core/source/hls";
@@ -79,22 +79,20 @@ describe("fMP4 SAMPLE-AES HLS", () => {
             const secondFragmentCompleted = new Promise<void>((resolve) => {
                 notifySecondFragmentCompleted = resolve;
             });
-            const runner = jest
-                .spyOn(SystemMp4DecryptRunner.prototype, "run")
-                .mockImplementation(async (arguments_) => {
-                    const input = arguments_.at(-2)!;
-                    const output = arguments_.at(-1)!;
-                    const isFragment = arguments_.includes("--fragments-info");
-                    if (isFragment && input.includes("000001_0.m4s")) {
-                        await firstFragmentRelease;
-                    }
-                    fs.writeFileSync(output, isFragment ? fs.readFileSync(input) : clearInitialization);
-                    completions.push(path.basename(input));
-                    if (input.includes("000002_1.m4s")) {
-                        notifySecondFragmentCompleted();
-                    }
-                    return { stderr: "" };
-                });
+            const runner = vi.spyOn(SystemMp4DecryptRunner.prototype, "run").mockImplementation(async (arguments_) => {
+                const input = arguments_.at(-2)!;
+                const output = arguments_.at(-1)!;
+                const isFragment = arguments_.includes("--fragments-info");
+                if (isFragment && input.includes("000001_0.m4s")) {
+                    await firstFragmentRelease;
+                }
+                fs.writeFileSync(output, isFragment ? fs.readFileSync(input) : clearInitialization);
+                completions.push(path.basename(input));
+                if (input.includes("000002_1.m4s")) {
+                    notifySecondFragmentCompleted();
+                }
+                return { stderr: "" };
+            });
 
             const server = http.createServer((request, response) => {
                 switch (request.url) {
