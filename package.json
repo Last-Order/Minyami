@@ -56,9 +56,14 @@
         "husky": "^7.0.2",
         "lint-staged": "^11.1.2",
         "prettier": "^3.9.6",
-        "tsdown": "^0.22.14",
-        "typescript": "^6.0.3",
+        "tsdown": "^0.23.10",
+        "typescript": "^7.1.1-rc",
         "vitest": "^4.1.12"
+    },
+    "overrides": {
+        "tsdown": {
+            "typescript": "$typescript"
+        }
     },
     "lint-staged": {
         "./{src,test}/**/*.ts": "npm run lint"

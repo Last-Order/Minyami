@@ -13,7 +13,6 @@ export default defineConfig({
     sourcemap: true,
     dts: {
         entry: "src/exports.ts",
-        resolver: "tsc",
     },
     // Runtime dependencies stay independently upgradeable and are installed alongside the package.
     deps: {

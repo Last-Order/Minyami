@@ -10,11 +10,9 @@
             "@/*": ["./src/*"]
         },
         "sourceMap": true,
-        "lib": ["es7", "esnext"],
+        "lib": ["esnext"],
         "types": ["node"],
         "strict": true,
-        "stableTypeOrdering": true,
-        "esModuleInterop": true,
         "newLine": "LF"
     },
     "include": ["src/**/*"],
