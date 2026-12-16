@@ -1,4 +1,4 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { HLSPlaylistKind, parseHLSPlaylist } from "@/core/source/hls/playlist/parser";
 
 describe("parseHLSPlaylist", () => {

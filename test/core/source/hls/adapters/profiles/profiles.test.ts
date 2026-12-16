@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { normalizeDownloaderConfig } from "@/core/download/config";
 import { DownloadHttpClient } from "@/core/download/infrastructure/http_client";
 import { KeyStore } from "@/core/download/infrastructure/key_store";
@@ -165,7 +165,7 @@ describe("Packed AAC HLS profile", () => {
 describe("fMP4 HLS profile", () => {
     test("maps multiple AES-128 keys to key URIs in first-seen order", async () => {
         const http = new DownloadHttpClient(normalizeDownloaderConfig());
-        const request = jest.spyOn(http, "request");
+        const request = vi.spyOn(http, "request");
         const context = { http, keys: new KeyStore() };
         const firstKey = {
             kind: HLSKeyReferenceKind.Http,
@@ -217,7 +217,7 @@ describe("fMP4 HLS profile", () => {
 
     test("maps one key to every protected track id without inspecting unrelated protection metadata", async () => {
         const http = new DownloadHttpClient(normalizeDownloaderConfig());
-        jest.spyOn(http, "request").mockResolvedValue({ data: createProtectedInitialization(7, "cenc") } as never);
+        vi.spyOn(http, "request").mockResolvedValue({ data: createProtectedInitialization(7, "cenc") } as never);
         const context = { http, keys: new KeyStore() };
         const playlist = createFmp4SampleAesPlaylist();
         const explicitKey = "22".repeat(16);
@@ -252,7 +252,7 @@ describe("fMP4 HLS profile", () => {
 
     test("uses canonical KIDs when multiple fMP4 keys are supplied", async () => {
         const http = new DownloadHttpClient(normalizeDownloaderConfig());
-        jest.spyOn(http, "request").mockResolvedValue({ data: Buffer.from("opaque fragments info") } as never);
+        vi.spyOn(http, "request").mockResolvedValue({ data: Buffer.from("opaque fragments info") } as never);
         const context = { http, keys: new KeyStore() };
         const playlist = createFmp4SampleAesPlaylist();
         const firstKid = "00112233-4455-6677-8899-aabbccddeeff";

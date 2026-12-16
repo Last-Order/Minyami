@@ -1,5 +1,5 @@
 import * as path from "path";
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { normalizeDownloaderConfig } from "@/core/download/config";
 
 describe("download configuration", () => {
@@ -39,7 +39,7 @@ describe("download configuration", () => {
         [{ threads: 0 }, "thread count"],
         [{ sourceRequestAttempts: 0 }, "Source request attempt count"],
         [{ taskAttempts: 0 }, "Task attempt count"],
-    ] as const)("rejects invalid execution policy %p", (config, message) => {
+    ] as const)("rejects invalid execution policy %j", (config, message) => {
         expect(() => normalizeDownloaderConfig(config)).toThrow(message);
     });
 });

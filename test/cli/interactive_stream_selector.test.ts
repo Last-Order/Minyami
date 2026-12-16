@@ -1,12 +1,12 @@
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
 import prompts from "prompts";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { selectStreamInteractively } from "@/cli/interactive_stream_selector";
 import { AudioTrack, StreamCatalog, SubtitleTrack, VideoTrack } from "@/core/source/stream_selection";
 import logger from "@/utils/log";
 
-jest.mock("prompts");
+vi.mock("prompts");
 
-const promptMock = jest.mocked(prompts);
+const promptMock = vi.mocked(prompts);
 const lowVideo: VideoTrack = { id: "video-low", type: "video", width: 640, height: 360 };
 const highVideo: VideoTrack = {
     id: "video-high",
@@ -121,7 +121,7 @@ describe("interactive stream selector", () => {
 
     test("falls back to the highest-bandwidth option outside a TTY", async () => {
         setTTY(false);
-        const warning = jest.spyOn(logger, "warning").mockImplementation(() => undefined);
+        const warning = vi.spyOn(logger, "warning").mockImplementation(() => undefined);
 
         await expect(selectStreamInteractively(catalog)).resolves.toBe(catalog.options[1].tracks);
 
@@ -178,7 +178,7 @@ describe("interactive stream selector", () => {
 
     test("skips subtitle prompts with a warning when subtitles are disabled for the invocation", async () => {
         setTTY(true);
-        const warning = jest.spyOn(logger, "warning").mockImplementation(() => undefined);
+        const warning = vi.spyOn(logger, "warning").mockImplementation(() => undefined);
         const english: SubtitleTrack = { id: "en", type: "subtitle", name: "English", language: "en" };
         const singleVideoWithSubtitles: StreamCatalog = {
             tracks: [highVideo, english],

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { parseExplicitKeyArgument, parseExplicitKeyArguments } from "@/cli/explicit_key_arguments";
 
 describe("explicit key arguments", () => {

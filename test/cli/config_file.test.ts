@@ -1,12 +1,15 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { readConfigFile } from "@/cli/config_file";
 import { withTempDirectory } from "../helpers/filesystem";
 
+vi.mock("fs", async (importOriginal) => ({ ...(await importOriginal<object>()) }));
+vi.mock("os", async (importOriginal) => ({ ...(await importOriginal<object>()) }));
+
 function configureHome(directory: string): string {
-    jest.spyOn(require("os") as typeof os, "homedir").mockReturnValue(directory);
+    vi.spyOn(os, "homedir").mockReturnValue(directory);
     const configDirectory = path.join(directory, ".minyami");
     fs.mkdirSync(configDirectory);
     return configDirectory;
@@ -52,7 +55,7 @@ describe("CLI configuration files", () => {
             if (hasFallback) {
                 fs.writeFileSync(path.join(configDirectory, "minyami.config.json"), JSON.stringify({ threads: 10 }));
             }
-            jest.spyOn(require("fs") as typeof fs, "readFileSync").mockImplementationOnce(() => {
+            vi.spyOn(fs, "readFileSync").mockImplementationOnce(() => {
                 throw Object.assign(new Error("Access denied"), { code: "EACCES" });
             });
 
@@ -62,8 +65,8 @@ describe("CLI configuration files", () => {
 
     test("returns no defaults when the configuration directory cannot be created", async () => {
         await withTempDirectory("minyami-config-directory-", async (directory) => {
-            jest.spyOn(require("os") as typeof os, "homedir").mockReturnValue(directory);
-            jest.spyOn(require("fs") as typeof fs, "mkdirSync").mockImplementationOnce(() => {
+            vi.spyOn(os, "homedir").mockReturnValue(directory);
+            vi.spyOn(fs, "mkdirSync").mockImplementationOnce(() => {
                 throw Object.assign(new Error("Access denied"), { code: "EACCES" });
             });
 

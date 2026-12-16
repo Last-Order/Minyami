@@ -1,4 +1,4 @@
-import { jest } from "@jest/globals";
+import { vi } from "vitest";
 
 // Keep parsing real; Erii tests terminal rendering in its native ESM suite.
-jest.mock("ink", () => ({ Box: "ink-box", Text: "ink-text", renderToString: () => "Help:" }));
+vi.mock("ink", () => ({ Box: "ink-box", Text: "ink-text", renderToString: () => "Help:" }));

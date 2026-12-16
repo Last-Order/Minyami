@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { createDownloader } from "@/core/download/downloader";
 import { DownloadHttpClient } from "@/core/download/infrastructure/http_client";
 import { MP4_CONTAINER, MPEG_TS_CONTAINER } from "@/core/media_container";
@@ -8,7 +8,7 @@ import { withTempDirectory } from "../../../helpers/filesystem";
 describe("download encryption validation", () => {
     test("validates encryption metadata before downloading media", async () => {
         await withTempDirectory("minyami-encryption-validation-", async (directory) => {
-            const download = jest.spyOn(DownloadHttpClient.prototype, "download");
+            const download = vi.spyOn(DownloadHttpClient.prototype, "download");
             const source: DownloadSource = {
                 sourcePath: "custom://invalid-encryption",
                 continuous: false,
@@ -49,7 +49,7 @@ describe("download encryption validation", () => {
 
     test("rejects invalid SAMPLE-AES metadata before downloading media", async () => {
         await withTempDirectory("minyami-sample-aes-validation-", async (directory) => {
-            const download = jest.spyOn(DownloadHttpClient.prototype, "download");
+            const download = vi.spyOn(DownloadHttpClient.prototype, "download");
             const source: DownloadSource = {
                 sourcePath: "custom://invalid-sample-aes",
                 continuous: false,
@@ -94,7 +94,7 @@ describe("download encryption validation", () => {
 
     test("rejects malformed fMP4 SAMPLE-AES fragments-info before downloading", async () => {
         await withTempDirectory("minyami-fmp4-sample-aes-validation-", async (directory) => {
-            const download = jest.spyOn(DownloadHttpClient.prototype, "download");
+            const download = vi.spyOn(DownloadHttpClient.prototype, "download");
             const source: DownloadSource = {
                 sourcePath: "custom://invalid-fmp4-sample-aes",
                 continuous: false,
@@ -140,7 +140,7 @@ describe("download encryption validation", () => {
 
     test("rejects an invalid protocol-neutral output prefix before downloading", async () => {
         await withTempDirectory("minyami-output-prefix-validation-", async (directory) => {
-            const download = jest.spyOn(DownloadHttpClient.prototype, "download");
+            const download = vi.spyOn(DownloadHttpClient.prototype, "download");
             const source: DownloadSource = {
                 sourcePath: "custom://invalid-output-prefix",
                 continuous: false,

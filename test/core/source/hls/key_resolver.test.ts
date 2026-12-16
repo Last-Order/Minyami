@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { normalizeDownloaderConfig } from "@/core/download/config";
 import { DownloadHttpClient } from "@/core/download/infrastructure/http_client";
 import { KeyStore } from "@/core/download/infrastructure/key_store";
@@ -13,7 +13,7 @@ import {
 describe("HLSKeyResolver", () => {
     test("keeps ordered explicit-key assignments stable across playlist refreshes", async () => {
         const http = new DownloadHttpClient(normalizeDownloaderConfig());
-        const request = jest.spyOn(http, "request");
+        const request = vi.spyOn(http, "request");
         const keys = new KeyStore();
         const first = createKeyReference("first");
         const second = createKeyReference("second");
@@ -32,7 +32,7 @@ describe("HLSKeyResolver", () => {
 
     test("uses one explicit key for every referenced URI", async () => {
         const http = new DownloadHttpClient(normalizeDownloaderConfig());
-        const request = jest.spyOn(http, "request");
+        const request = vi.spyOn(http, "request");
         const keys = new KeyStore();
         const references = [createKeyReference("first"), createKeyReference("second")];
         const explicitKey = "44".repeat(16);

@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import * as os from "os";
 import * as path from "path";
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { ExecutableExitError, SystemExecutableRunner } from "@/core/muxer/executable_runner";
 
 describe("executable availability", () => {

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { selectDefaultStream } from "@/core/source/default_stream_selector";
 import { StreamCatalog, VideoTrack } from "@/core/source/stream_selection";
 

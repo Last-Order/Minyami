@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { createTimedAbortScope, getAbortSignal, iterateWithAbortSignal, runWithAbortSignal } from "@/utils/abort";
 
 describe("AbortSignal async context", () => {
@@ -42,7 +42,7 @@ describe("AbortSignal async context", () => {
 
 describe("createTimedAbortScope", () => {
     afterEach(() => {
-        jest.useRealTimers();
+        vi.useRealTimers();
     });
 
     test("forwards cancellation from its parent signal", () => {
@@ -56,21 +56,21 @@ describe("createTimedAbortScope", () => {
     });
 
     test("aborts when its deadline expires", () => {
-        jest.useFakeTimers();
+        vi.useFakeTimers();
         const scope = createTimedAbortScope(25);
 
-        jest.advanceTimersByTime(25);
+        vi.advanceTimersByTime(25);
 
         expect(scope.signal.aborted).toBe(true);
         scope.dispose();
     });
 
     test("clears its deadline when disposed", () => {
-        jest.useFakeTimers();
+        vi.useFakeTimers();
         const scope = createTimedAbortScope(25);
 
         scope.dispose();
-        jest.advanceTimersByTime(25);
+        vi.advanceTimersByTime(25);
 
         expect(scope.signal.aborted).toBe(false);
     });

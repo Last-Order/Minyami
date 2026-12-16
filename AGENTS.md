@@ -81,10 +81,9 @@ Keep orchestration in the shared downloader and protocol-specific work behind so
 
 ## Testing
 
-- Add or update focused Jest coverage when changing module contracts or runtime behavior.
+- Add or update focused Vitest coverage when changing module contracts or runtime behavior.
 - Mirror source-module boundaries under `test/`. Keep reusable servers and filesystem setup in `test/helpers/`; use local servers and isolated temporary directories rather than external network or shared filesystem state.
 - Prefer observable behavior and stable state over private implementation details. Do not add source-text scans or tests whose sole purpose is proving that an API, dependency, or generated file is absent; document prohibitions here and enforce them in review.
-- Jest tests run through `ts-jest` as CommonJS while the package output is ESM. Preserve the explicit Jest transform exception for the ESM-only proxy stack when changing proxy dependencies or test configuration.
 
 ## Verification
 

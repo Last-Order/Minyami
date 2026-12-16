@@ -2,7 +2,7 @@ import * as crypto from "crypto";
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { normalizeDownloaderConfig } from "@/core/download/config";
 import { Aes128CbcHandler } from "@/core/download/encryption/aes_128_cbc/handler";
 import { EncryptionHandlerRegistry } from "@/core/download/encryption/registry";
@@ -16,7 +16,7 @@ import { close, listen } from "../../../helpers/http";
 
 describe("ChunkExecutor encryption lifecycle", () => {
     test.each([false, true])("retains the encrypted input when keepEncryptedChunks is %s", async (keep) => {
-        const clock = jest.spyOn(performance, "now").mockReturnValue(0);
+        const clock = vi.spyOn(performance, "now").mockReturnValue(0);
         const key = Buffer.from("0123456789abcdef");
         const iv = Buffer.alloc(16);
         iv[15] = 1;
@@ -36,7 +36,7 @@ describe("ChunkExecutor encryption lifecycle", () => {
                 const config = normalizeDownloaderConfig({ tempDir: directory });
                 const handler = new Aes128CbcHandler();
                 const decrypt = handler.decrypt.bind(handler);
-                jest.spyOn(handler, "decrypt").mockImplementation(async (request) => {
+                vi.spyOn(handler, "decrypt").mockImplementation(async (request) => {
                     clock.mockReturnValue(10_000);
                     await decrypt(request);
                 });

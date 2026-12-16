@@ -1,5 +1,5 @@
 import * as crypto from "crypto";
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { decryptSampleAesAudio } from "@/core/download/encryption/sample_aes/shared/audio";
 
 const key = Buffer.from("00112233445566778899aabbccddeeff", "hex");

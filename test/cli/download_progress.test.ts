@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
-import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { Instance, render } from "ink";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { installCliDownloadProgress } from "@/cli/download_progress";
 import { renderDownloadProgress } from "@/cli/download_progress_view";
 import { SourceDownloadSnapshot } from "@/core/download/controller";
@@ -8,15 +8,15 @@ import { DownloadController } from "@/core/download/downloader";
 import logger from "@/utils/log";
 
 // Ink's ESM renderer loads Yoga through top-level await; exercise the real renderer in the ESM CLI smoke checks.
-jest.mock("ink", () => ({ Text: "ink-text", render: jest.fn() }));
+vi.mock("ink", () => ({ Text: "ink-text", render: vi.fn() }));
 
 const instance = {
-    rerender: jest.fn<Instance["rerender"]>(),
-    unmount: jest.fn<Instance["unmount"]>(),
-    clear: jest.fn<Instance["clear"]>(),
-    cleanup: jest.fn<Instance["cleanup"]>(),
-    waitUntilExit: jest.fn<Instance["waitUntilExit"]>(),
-    waitUntilRenderFlush: jest.fn<Instance["waitUntilRenderFlush"]>(),
+    rerender: vi.fn<Instance["rerender"]>(),
+    unmount: vi.fn<Instance["unmount"]>(),
+    clear: vi.fn<Instance["clear"]>(),
+    cleanup: vi.fn<Instance["cleanup"]>(),
+    waitUntilExit: vi.fn<Instance["waitUntilExit"]>(),
+    waitUntilRenderFlush: vi.fn<Instance["waitUntilRenderFlush"]>(),
 };
 const originalTerm = process.env.TERM;
 const terminalProperties = [
@@ -29,8 +29,8 @@ const descriptors = terminalProperties.map(([stream, property]) => Object.getOwn
 let dispose: (() => void) | undefined;
 
 beforeEach(() => {
-    jest.useFakeTimers({ now: 11_000 });
-    jest.mocked(render).mockReturnValue(instance);
+    vi.useFakeTimers({ now: 11_000 });
+    vi.mocked(render).mockReturnValue(instance);
     delete process.env.TERM;
     Object.defineProperties(process.stdout, {
         isTTY: { configurable: true, value: true },
@@ -56,17 +56,17 @@ afterEach(() => {
     } else {
         process.env.TERM = originalTerm;
     }
-    jest.useRealTimers();
+    vi.useRealTimers();
 });
 
 describe("CLI progress display", () => {
     test("starts Ink after selection, coalesces completions, and delegates ordinary logs to its console integration", () => {
         const { controller, events } = createController();
-        const warning = jest.spyOn(console, "warn").mockImplementation(() => undefined);
-        const info = jest.spyOn(console, "info").mockImplementation(() => undefined);
+        const warning = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+        const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
         dispose = installCliDownloadProgress(controller, false);
 
-        jest.advanceTimersByTime(500);
+        vi.advanceTimersByTime(500);
         expect(render).not.toHaveBeenCalled();
         events.emit("parsed");
         expect(render).toHaveBeenCalledWith(
@@ -87,8 +87,8 @@ describe("CLI progress display", () => {
         expect(instance.rerender).not.toHaveBeenCalled();
         expect(info).not.toHaveBeenCalled();
 
-        jest.mocked(controller.getSnapshot).mockReturnValue(createSnapshot({ currentBytesPerSecond: 0 }));
-        jest.advanceTimersByTime(200);
+        vi.mocked(controller.getSnapshot).mockReturnValue(createSnapshot({ currentBytesPerSecond: 0 }));
+        vi.advanceTimersByTime(200);
         expect(instance.rerender).toHaveBeenLastCalledWith(
             expect.objectContaining({
                 props: expect.objectContaining({ children: expect.stringContaining("Speed: 0.00 Mbps") }),
@@ -103,10 +103,10 @@ describe("CLI progress display", () => {
         const { controller, events } = createController();
         dispose = installCliDownloadProgress(controller, false);
         events.emit("parsed");
-        jest.advanceTimersByTime(400);
+        vi.advanceTimersByTime(400);
         expect(render).toHaveBeenCalledTimes(1);
         expect(instance.rerender).not.toHaveBeenCalled();
-        jest.advanceTimersByTime(200);
+        vi.advanceTimersByTime(200);
         expect(instance.rerender).toHaveBeenCalledTimes(1);
         expect(instance.rerender).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -118,10 +118,10 @@ describe("CLI progress display", () => {
     test.each([false, true])("removes the dashboard before merging or muxing (live: %s)", (live) => {
         const { controller, events } = createController();
         const previousResizeListeners = process.stdout.listenerCount("resize");
-        const info = jest.spyOn(console, "info").mockImplementation(() => undefined);
+        const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
         dispose = installCliDownloadProgress(controller, live);
         events.emit("parsed");
-        jest.mocked(controller.getSnapshot).mockReturnValue(
+        vi.mocked(controller.getSnapshot).mockReturnValue(
             createSnapshot({
                 status: "merging",
                 completedChunkCount: 10,
@@ -136,10 +136,10 @@ describe("CLI progress display", () => {
         expect(instance.rerender).toHaveBeenLastCalledWith(null);
         expect(instance.unmount).toHaveBeenCalledTimes(1);
         expect(events.eventNames()).toEqual([]);
-        expect(jest.getTimerCount()).toBe(0);
+        expect(vi.getTimerCount()).toBe(0);
         expect(process.stdout.listenerCount("resize")).toBe(previousResizeListeners);
         const frameCount = instance.rerender.mock.calls.length;
-        jest.advanceTimersByTime(1000);
+        vi.advanceTimersByTime(1000);
         events.emit("parsed");
         events.emit("finished");
         dispose();
@@ -157,10 +157,10 @@ describe("CLI progress display", () => {
         (status) => {
             const { controller, events } = createController();
             const previousResizeListeners = process.stdout.listenerCount("resize");
-            const info = jest.spyOn(console, "info").mockImplementation(() => undefined);
+            const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
             dispose = installCliDownloadProgress(controller, true);
             events.emit("parsed");
-            jest.mocked(controller.getSnapshot).mockReturnValue(createSnapshot({ status }));
+            vi.mocked(controller.getSnapshot).mockReturnValue(createSnapshot({ status }));
             events.emit(status === "failed" ? "critical-error" : "finished");
 
             expect(instance.rerender).toHaveBeenLastCalledWith(null);
@@ -171,7 +171,7 @@ describe("CLI progress display", () => {
             expect(events.eventNames()).toEqual([]);
             expect(process.stdout.listenerCount("resize")).toBe(previousResizeListeners);
             const frameCount = instance.rerender.mock.calls.length;
-            jest.advanceTimersByTime(1000);
+            vi.advanceTimersByTime(1000);
             dispose();
             expect(instance.rerender).toHaveBeenCalledTimes(frameCount);
             expect(instance.unmount).toHaveBeenCalledTimes(1);
@@ -190,10 +190,10 @@ describe("CLI progress display", () => {
             });
         }
         const { controller, events } = createController();
-        const info = jest.spyOn(console, "info").mockImplementation(() => undefined);
+        const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
         dispose = installCliDownloadProgress(controller, false);
         events.emit("parsed");
-        jest.advanceTimersByTime(1000);
+        vi.advanceTimersByTime(1000);
         expect(render).not.toHaveBeenCalled();
         logger.progress("plain progress");
         expect(info).toHaveBeenCalledWith(expect.stringContaining("plain progress"));
@@ -201,7 +201,7 @@ describe("CLI progress display", () => {
 
     test("restores progress logs and releases subscriptions when Ink teardown throws", () => {
         const { controller, events } = createController();
-        const info = jest.spyOn(console, "info").mockImplementation(() => undefined);
+        const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
         const error = new Error("Ink teardown failed");
         dispose = installCliDownloadProgress(controller, false);
         events.emit("parsed");
@@ -211,7 +211,7 @@ describe("CLI progress display", () => {
 
         expect(() => dispose?.()).toThrow(error);
         expect(events.eventNames()).toEqual([]);
-        expect(jest.getTimerCount()).toBe(0);
+        expect(vi.getTimerCount()).toBe(0);
         logger.progress("progress restored after teardown failure");
         expect(info).toHaveBeenCalledWith(expect.stringContaining("progress restored after teardown failure"));
     });
@@ -221,7 +221,7 @@ describe("CLI progress display", () => {
         Object.defineProperty(process.stdout, "columns", { configurable: true, value: 120 });
         dispose = installCliDownloadProgress(controller, false);
         events.emit("parsed");
-        const initial = jest.mocked(render).mock.calls[0][0] as { props: { children: string } };
+        const initial = vi.mocked(render).mock.calls[0][0] as { props: { children: string } };
         expect(initial.props.children.split("\n")).toHaveLength(2);
         expect(initial.props.children.split("\n")[0]).toHaveLength(119);
         Object.defineProperty(process.stdout, "columns", { configurable: true, value: 38 });
@@ -240,7 +240,7 @@ describe("CLI progress display", () => {
         expect(expanded.props.children.split("\n")[0]).toHaveLength(159);
         dispose();
         expect(events.eventNames()).toEqual([]);
-        expect(jest.getTimerCount()).toBe(0);
+        expect(vi.getTimerCount()).toBe(0);
         expect(instance.unmount).toHaveBeenCalledTimes(1);
     });
 });
@@ -311,10 +311,10 @@ describe("progress view", () => {
 function createController() {
     const events = new EventEmitter();
     const controller: DownloadController = {
-        download: jest.fn<DownloadController["download"]>(),
-        stop: jest.fn<DownloadController["stop"]>(),
-        abort: jest.fn<DownloadController["abort"]>(),
-        getSnapshot: jest.fn<DownloadController["getSnapshot"]>().mockReturnValue(createSnapshot()),
+        download: vi.fn<DownloadController["download"]>(),
+        stop: vi.fn<DownloadController["stop"]>(),
+        abort: vi.fn<DownloadController["abort"]>(),
+        getSnapshot: vi.fn<DownloadController["getSnapshot"]>().mockReturnValue(createSnapshot()),
         on(event, listener) {
             events.on(event, listener);
             return controller;

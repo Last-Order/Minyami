@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { normalizeDownloaderConfig } from "@/core/download/config";
 import { DownloadHttpClient } from "@/core/download/infrastructure/http_client";
 import { KeyStore } from "@/core/download/infrastructure/key_store";
@@ -136,7 +136,7 @@ describe("HLSMediaPlaylistCursor", () => {
         const initial = createLivePlaylist([initA, mediaA0], false);
         const refreshedB = createLivePlaylist([initA, mediaA0, initB, mediaB1], false);
         const refreshedA = createLivePlaylist([initA, mediaA0, initB, mediaB1, initA, mediaA2], true);
-        const load = jest
+        const load = vi
             .spyOn(PlaylistLoader.prototype, "load")
             .mockResolvedValueOnce(refreshedB)
             .mockResolvedValueOnce(refreshedA);
@@ -165,7 +165,7 @@ describe("HLSMediaPlaylistCursor", () => {
         const mediaA1 = createMedia(1, "init-a");
         const initial = createLivePlaylist([initA, mediaA0], false);
         const refreshed = createLivePlaylist([initA, mediaA0, mediaA1], true);
-        const load = jest.spyOn(PlaylistLoader.prototype, "load").mockResolvedValue(refreshed);
+        const load = vi.spyOn(PlaylistLoader.prototype, "load").mockResolvedValue(refreshed);
 
         try {
             const cursor = createCursor("video", initial, context, "follow");
@@ -216,7 +216,7 @@ describe("HLSMediaPlaylistCursor", () => {
             totalDuration: 0.002,
             averageSegmentDuration: 0.001,
         };
-        const load = jest.spyOn(PlaylistLoader.prototype, "load").mockResolvedValue(refreshed);
+        const load = vi.spyOn(PlaylistLoader.prototype, "load").mockResolvedValue(refreshed);
 
         try {
             const cursor = createCursor("video", initial, context, "follow", [{ key: "00".repeat(16) }]);
@@ -236,7 +236,7 @@ describe("HLSMediaPlaylistCursor", () => {
 
     test("does not resolve keys referenced only by filtered site segments", async () => {
         const context = createContext();
-        const request = jest.spyOn(context.http, "request");
+        const request = vi.spyOn(context.http, "request");
         const key = {
             kind: HLSKeyReferenceKind.External,
             id: "abematv-license://advertisement",
@@ -316,7 +316,7 @@ describe("HLSMediaPlaylistCursor", () => {
             totalDuration: 0.001,
             averageSegmentDuration: 0.001,
         };
-        const load = jest.spyOn(PlaylistLoader.prototype, "load").mockResolvedValue(refreshed);
+        const load = vi.spyOn(PlaylistLoader.prototype, "load").mockResolvedValue(refreshed);
 
         try {
             const cursor = createCursor("video", initial, context, "follow", [{ key: "00".repeat(16) }]);
@@ -377,7 +377,7 @@ describe("HLSMediaPlaylistCursor", () => {
             totalDuration: 0.001,
             averageSegmentDuration: 0.001,
         };
-        const load = jest.spyOn(PlaylistLoader.prototype, "load").mockResolvedValue(refreshed);
+        const load = vi.spyOn(PlaylistLoader.prototype, "load").mockResolvedValue(refreshed);
 
         try {
             const cursor = createCursor("audio", initial, context, "follow", [{ key: "00".repeat(16) }]);

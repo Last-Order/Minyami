@@ -1,4 +1,4 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { AudioTrack, StreamCatalog, validateTrackSelection, VideoTrack } from "@/core/source/stream_selection";
 
 const videoA: VideoTrack = { id: "video-a", type: "video" };

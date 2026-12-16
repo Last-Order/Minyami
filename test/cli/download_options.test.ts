@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { createCliDownloadConfiguration, mergeCliOptions } from "@/cli/download_options";
 import { StreamCatalog, SubtitleTrack, VideoTrack } from "@/core/source/stream_selection";
 import logger from "@/utils/log";
@@ -49,7 +49,7 @@ describe("CLI download options", () => {
     });
 
     test("adapts streamSelector to skip subtitles with a warning when slice or noMerge is set", async () => {
-        const warning = jest.spyOn(logger, "warning").mockImplementation(() => undefined);
+        const warning = vi.spyOn(logger, "warning").mockImplementation(() => undefined);
         try {
             const video: VideoTrack = { id: "video-1", type: "video" };
             const subtitle: SubtitleTrack = { id: "subtitle-1", type: "subtitle", name: "English", language: "en" };

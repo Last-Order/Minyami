@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { createDownloader } from "@/core/download/downloader";
 import { AAC_CONTAINER, MATROSKA_CONTAINER, MediaContainer, MPEG_TS_CONTAINER } from "@/core/media_container";
 import { Muxer, MuxRequest } from "@/core/muxer";
@@ -48,13 +48,13 @@ describe("download output muxing", () => {
                 const originalUnlink = fs.promises.unlink;
                 const originalLink = fs.promises.link;
                 const lockedTrackError = Object.assign(new Error("Track file is locked"), { code: "EACCES" });
-                const unlink = jest.spyOn(fs.promises, "unlink").mockImplementation(async (file) => {
+                const unlink = vi.spyOn(fs.promises, "unlink").mockImplementation(async (file) => {
                     if (path.basename(file.toString()) === "media.video.ts") {
                         throw lockedTrackError;
                     }
                     return originalUnlink(file);
                 });
-                const link = jest.spyOn(fs.promises, "link").mockImplementation(async (source, destination) => {
+                const link = vi.spyOn(fs.promises, "link").mockImplementation(async (source, destination) => {
                     if (path.basename(source.toString()) === "media.video.ts") {
                         throw lockedTrackError;
                     }

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { parseMasterPlaylist } from "@/core/source/hls/playlist/master";
 import { createHLSStreamCatalogPlan } from "@/core/source/hls/stream_catalog";
 

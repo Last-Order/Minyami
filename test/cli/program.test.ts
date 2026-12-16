@@ -1,5 +1,5 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import "../helpers/cli_rendering";
-import { afterEach, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { Erii } from "erii";
 import { CliOptions, normalizeCliArguments } from "@/cli/arguments";
 import { configureCli } from "@/cli/program";
@@ -7,12 +7,12 @@ import type { MinyamiCliSchema } from "@/cli/schema";
 
 describe("CLI command parsing", () => {
     const originalArgv = process.argv;
-    const download = jest.fn<(sourcePath: string, options: CliOptions) => Promise<void>>();
+    const download = vi.fn<(sourcePath: string, options: CliOptions) => Promise<void>>();
 
     beforeEach(() => {
         download.mockReset().mockResolvedValue(undefined);
-        jest.spyOn(console, "log").mockImplementation(() => undefined);
-        jest.spyOn(console, "error").mockImplementation(() => undefined);
+        vi.spyOn(console, "log").mockImplementation(() => undefined);
+        vi.spyOn(console, "error").mockImplementation(() => undefined);
     });
 
     afterEach(() => {

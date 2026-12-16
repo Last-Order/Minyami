@@ -2,7 +2,7 @@ import * as crypto from "crypto";
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { createDownloader } from "@/core/download/downloader";
 import { MPEG_TS_CONTAINER } from "@/core/media_container";
 import { DownloadSource } from "@/core/source/types";
@@ -12,8 +12,8 @@ import { close, listen, withMediaServer } from "../../helpers/http";
 
 describe("createDownloader", () => {
     test.each([false, true])("logs current speed from long completed chunks for continuous=%s", async (continuous) => {
-        const clock = jest.spyOn(performance, "now").mockReturnValue(0);
-        const info = jest.spyOn(logger, "info").mockImplementation(() => undefined);
+        const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+        const info = vi.spyOn(logger, "info").mockImplementation(() => undefined);
         const payload = Buffer.alloc(125_000, "a");
         let requests = 0;
         const server = http.createServer((_request, response) => {

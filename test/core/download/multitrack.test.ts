@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { createDownloader } from "@/core/download/downloader";
 import { MPEG_TS_CONTAINER } from "@/core/media_container";
 import { DownloadItemNamingContext, DownloadSource, SourceTrack } from "@/core/source/types";

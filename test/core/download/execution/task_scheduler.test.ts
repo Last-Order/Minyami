@@ -1,4 +1,4 @@
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { TaskScheduler } from "@/core/download/execution/task_scheduler";
 
 describe("TaskScheduler", () => {

@@ -1,7 +1,7 @@
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
-import { describe, expect, test } from "@jest/globals";
+import { describe, expect, test } from "vitest";
 import { decryptSampleAesH264 } from "@/core/download/encryption/sample_aes/mpeg_ts/h264";
 import { MpegTsSampleAesHandler } from "@/core/download/encryption/sample_aes/mpeg_ts/handler";
 import { decryptMpegTsSampleAes, mpegCrc32 } from "@/core/download/encryption/sample_aes/mpeg_ts/transport_stream";

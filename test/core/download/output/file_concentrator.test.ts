@@ -1,8 +1,10 @@
 import * as fs from "fs";
 import * as path from "path";
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import FileConcentrator from "@/core/download/output/file_concentrator";
 import { withTempDirectory } from "../../../helpers/filesystem";
+
+vi.mock("fs", async (importOriginal) => ({ ...(await importOriginal<object>()) }));
 
 function createChunk(directory: string, filename: string, content: string): string {
     const filePath = path.join(directory, filename);
@@ -196,7 +198,7 @@ describe("FileConcentrator", () => {
             const writeCallbackReleased = new Promise<void>((resolve) => {
                 releaseWriteCallback = resolve;
             });
-            jest.spyOn(require("fs") as typeof fs, "createWriteStream").mockImplementation((filePath, options) => {
+            vi.spyOn(fs, "createWriteStream").mockImplementation((filePath, options) => {
                 const stream = createWriteStream(filePath, options);
                 const write = stream.write.bind(stream);
                 stream.write = ((chunk, encoding?, callback?) => {
@@ -236,7 +238,7 @@ describe("FileConcentrator", () => {
         await withTempDirectory("minyami-concentrator-listeners-", async (directory) => {
             const createWriteStream = fs.createWriteStream;
             let outputStream: fs.WriteStream | undefined;
-            jest.spyOn(require("fs") as typeof fs, "createWriteStream").mockImplementation((filePath, options) => {
+            vi.spyOn(fs, "createWriteStream").mockImplementation((filePath, options) => {
                 outputStream = createWriteStream(filePath, options);
                 return outputStream;
             });

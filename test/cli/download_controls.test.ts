@@ -1,13 +1,13 @@
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { afterEach, describe, expect, test, vi, type Mocked } from "vitest";
 import { installCliDownloadControls } from "@/cli/download_controls";
 import { installCliDownloadProgress } from "@/cli/download_progress";
 import { DownloadController } from "@/core/download/downloader";
 import logger from "@/utils/log";
 
-jest.mock("@/cli/download_progress", () => ({ installCliDownloadProgress: jest.fn(() => () => undefined) }));
+vi.mock("@/cli/download_progress", () => ({ installCliDownloadProgress: vi.fn(() => () => undefined) }));
 
 afterEach(() => {
-    jest.useRealTimers();
+    vi.useRealTimers();
 });
 
 describe("CLI download controls", () => {
@@ -33,46 +33,46 @@ describe("CLI download controls", () => {
     });
 
     test("reports snapshots while verbose mode is active and clears the timer", () => {
-        jest.useFakeTimers();
+        vi.useFakeTimers();
         const downloader = createController();
-        const debug = jest.spyOn(logger, "debug").mockImplementation(() => undefined);
+        const debug = vi.spyOn(logger, "debug").mockImplementation(() => undefined);
         const dispose = installCliDownloadControls(downloader, true, false);
 
-        jest.advanceTimersByTime(3000);
+        vi.advanceTimersByTime(3000);
         expect(downloader.getSnapshot).toHaveBeenCalledTimes(1);
         expect(debug).toHaveBeenCalledWith(
             "Waiting tasks: 2, completed chunks: 3, successful chunks: 2, dropped chunks: 1, total discovered chunks: 5",
         );
 
         dispose();
-        jest.advanceTimersByTime(3000);
+        vi.advanceTimersByTime(3000);
         expect(downloader.getSnapshot).toHaveBeenCalledTimes(1);
     });
 
     test("releases process controls even when terminal cleanup throws", () => {
-        jest.useFakeTimers();
+        vi.useFakeTimers();
         const downloader = createController();
         const previousListeners = process.listeners("SIGINT");
         const error = new Error("terminal cleanup failed");
-        jest.mocked(installCliDownloadProgress).mockReturnValueOnce(() => {
+        vi.mocked(installCliDownloadProgress).mockReturnValueOnce(() => {
             throw error;
         });
         const dispose = installCliDownloadControls(downloader, true, true);
 
         expect(() => dispose()).toThrow(error);
         expect(process.listeners("SIGINT")).toEqual(previousListeners);
-        expect(jest.getTimerCount()).toBe(0);
-        jest.advanceTimersByTime(3000);
+        expect(vi.getTimerCount()).toBe(0);
+        vi.advanceTimersByTime(3000);
         expect(downloader.getSnapshot).not.toHaveBeenCalled();
     });
 });
 
-function createController(): jest.Mocked<DownloadController> {
+function createController(): Mocked<DownloadController> {
     return {
-        download: jest.fn<DownloadController["download"]>(),
-        stop: jest.fn<DownloadController["stop"]>(),
-        abort: jest.fn<DownloadController["abort"]>(),
-        getSnapshot: jest.fn<DownloadController["getSnapshot"]>().mockReturnValue({
+        download: vi.fn<DownloadController["download"]>(),
+        stop: vi.fn<DownloadController["stop"]>(),
+        abort: vi.fn<DownloadController["abort"]>(),
+        getSnapshot: vi.fn<DownloadController["getSnapshot"]>().mockReturnValue({
             status: "downloading",
             sourcePath: "source.m3u8",
             tempPath: ".",
@@ -90,8 +90,8 @@ function createController(): jest.Mocked<DownloadController> {
             totalChunkCount: 5,
             isEnd: false,
         }),
-        on: jest.fn<DownloadController["on"]>(),
-        once: jest.fn<DownloadController["once"]>(),
-        off: jest.fn<DownloadController["off"]>(),
+        on: vi.fn<DownloadController["on"]>(),
+        once: vi.fn<DownloadController["once"]>(),
+        off: vi.fn<DownloadController["off"]>(),
     };
 }

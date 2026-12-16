@@ -1,4 +1,4 @@
-import { describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, test, vi } from "vitest";
 import { fmp4HLSProfile } from "@/core/source/hls/adapters/profiles/fmp4";
 import { mpegTsHLSProfile } from "@/core/source/hls/adapters/profiles/mpeg_ts";
 import { packedAacHLSProfile } from "@/core/source/hls/adapters/profiles/packed_aac";
@@ -23,7 +23,7 @@ describe("HLS profile selection", () => {
     });
 
     test("recognizes an opaque fMP4 initialization from its required ftyp and moov boxes", async () => {
-        const request = jest.fn<DownloadSourceHttpClient["request"]>(async () => ({
+        const request = vi.fn<DownloadSourceHttpClient["request"]>(async () => ({
             data: createClearInitialization(),
             status: 206,
         })) as DownloadSourceHttpClient["request"];
@@ -41,7 +41,7 @@ describe("HLS profile selection", () => {
     test("recognizes an opaque MPEG-TS EXT-X-MAP containing PAT followed by PMT", async () => {
         const initialization = createMpegTsInitialization();
         const resource = Buffer.concat([Buffer.from("prefix"), initialization, Buffer.from("suffix")]);
-        const request = jest.fn<DownloadSourceHttpClient["request"]>(async (_url, options) => {
+        const request = vi.fn<DownloadSourceHttpClient["request"]>(async (_url, options) => {
             expect(options?.headers).toMatchObject({
                 Range: `bytes=6-${6 + initialization.length - 1}`,
                 "Accept-Encoding": "identity",
@@ -60,7 +60,7 @@ describe("HLS profile selection", () => {
         const invalidInitialization = Buffer.alloc(188 * 2);
         invalidInitialization[0] = 0x47;
         invalidInitialization[188] = 0x47;
-        const request = jest.fn<DownloadSourceHttpClient["request"]>(async () => ({
+        const request = vi.fn<DownloadSourceHttpClient["request"]>(async () => ({
             data: invalidInitialization,
             status: 206,
         })) as DownloadSourceHttpClient["request"];
@@ -75,7 +75,7 @@ describe("HLS profile selection", () => {
     });
 
     test("rejects an opaque fMP4 EXT-X-MAP without the required moov box", async () => {
-        const request = jest.fn<DownloadSourceHttpClient["request"]>(async () => ({
+        const request = vi.fn<DownloadSourceHttpClient["request"]>(async () => ({
             data: createIsoBmffBox("ftyp", Buffer.from("iso600000001iso6")),
             status: 206,
         })) as DownloadSourceHttpClient["request"];
@@ -134,7 +134,7 @@ describe("HLS profile selection", () => {
 
     test("recognizes ID3 plus ADTS behind an opaque SAMPLE-AES locator", async () => {
         const prefix = Buffer.concat([createId3Tag(Buffer.from("timestamp")), createAdtsHeader(64)]);
-        const request = jest.fn<DownloadSourceHttpClient["request"]>(async (_url, options) => {
+        const request = vi.fn<DownloadSourceHttpClient["request"]>(async (_url, options) => {
             expect(options?.headers).toMatchObject({ Range: "bytes=0-16383", "Accept-Encoding": "identity" });
             return { data: prefix, status: 206 } as never;
         });
@@ -151,7 +151,7 @@ describe("HLS profile selection", () => {
         prefix[0] = 0x47;
         prefix[188] = 0x47;
         prefix[376] = 0x47;
-        const request = jest.fn<DownloadSourceHttpClient["request"]>(async () => ({
+        const request = vi.fn<DownloadSourceHttpClient["request"]>(async () => ({
             data: prefix,
             status: 206,
         })) as DownloadSourceHttpClient["request"];
@@ -162,7 +162,7 @@ describe("HLS profile selection", () => {
     });
 
     test("rejects an opaque SAMPLE-AES payload without a supported profile", async () => {
-        const request = jest.fn<DownloadSourceHttpClient["request"]>(async () => ({
+        const request = vi.fn<DownloadSourceHttpClient["request"]>(async () => ({
             data: Buffer.from("not media"),
             status: 206,
         })) as DownloadSourceHttpClient["request"];
@@ -244,12 +244,12 @@ function createPlaylist(segments: HLSMediaPlaylist["segments"], keys: HLSMediaPl
 }
 
 function unusedHttp(): DownloadSourceHttpClient {
-    return createHttp(jest.fn<DownloadSourceHttpClient["request"]>());
+    return createHttp(vi.fn<DownloadSourceHttpClient["request"]>());
 }
 
 function createHttp(request: DownloadSourceHttpClient["request"]): DownloadSourceHttpClient {
     return {
-        get: jest.fn<DownloadSourceHttpClient["get"]>(),
+        get: vi.fn<DownloadSourceHttpClient["get"]>(),
         request,
     };
 }
