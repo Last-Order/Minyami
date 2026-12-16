@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import "../helpers/cli_rendering";
 import { Erii } from "erii";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CliOptions, normalizeCliArguments } from "@/cli/arguments";
 import { configureCli } from "@/cli/program";
 import type { MinyamiCliSchema } from "@/cli/schema";

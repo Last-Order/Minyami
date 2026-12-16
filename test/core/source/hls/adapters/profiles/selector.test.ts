@@ -1,4 +1,5 @@
-import { describe, expect, test, vi } from "vitest";
+import { AxiosRequestConfig } from "axios";
+import { describe, expect, test, vi, type Mock } from "vitest";
 import { fmp4HLSProfile } from "@/core/source/hls/adapters/profiles/fmp4";
 import { mpegTsHLSProfile } from "@/core/source/hls/adapters/profiles/mpeg_ts";
 import { packedAacHLSProfile } from "@/core/source/hls/adapters/profiles/packed_aac";
@@ -23,10 +24,10 @@ describe("HLS profile selection", () => {
     });
 
     test("recognizes an opaque fMP4 initialization from its required ftyp and moov boxes", async () => {
-        const request = vi.fn<DownloadSourceHttpClient["request"]>(async () => ({
+        const request = createMockRequest(async () => ({
             data: createClearInitialization(),
             status: 206,
-        })) as DownloadSourceHttpClient["request"];
+        }));
 
         await expect(
             selectHLSProfile(
@@ -41,12 +42,12 @@ describe("HLS profile selection", () => {
     test("recognizes an opaque MPEG-TS EXT-X-MAP containing PAT followed by PMT", async () => {
         const initialization = createMpegTsInitialization();
         const resource = Buffer.concat([Buffer.from("prefix"), initialization, Buffer.from("suffix")]);
-        const request = vi.fn<DownloadSourceHttpClient["request"]>(async (_url, options) => {
+        const request = createMockRequest(async (_url, options) => {
             expect(options?.headers).toMatchObject({
                 Range: `bytes=6-${6 + initialization.length - 1}`,
                 "Accept-Encoding": "identity",
             });
-            return { data: resource, status: 200 } as never;
+            return { data: resource, status: 200 };
         });
         const playlist = createMappedPlaylist("https://media.example/init", "https://media.example/0", {
             byteRange: { offset: 6, length: initialization.length },
@@ -60,10 +61,10 @@ describe("HLS profile selection", () => {
         const invalidInitialization = Buffer.alloc(188 * 2);
         invalidInitialization[0] = 0x47;
         invalidInitialization[188] = 0x47;
-        const request = vi.fn<DownloadSourceHttpClient["request"]>(async () => ({
+        const request = createMockRequest(async () => ({
             data: invalidInitialization,
             status: 206,
-        })) as DownloadSourceHttpClient["request"];
+        }));
 
         await expect(
             selectHLSProfile(
@@ -75,10 +76,10 @@ describe("HLS profile selection", () => {
     });
 
     test("rejects an opaque fMP4 EXT-X-MAP without the required moov box", async () => {
-        const request = vi.fn<DownloadSourceHttpClient["request"]>(async () => ({
+        const request = createMockRequest(async () => ({
             data: createIsoBmffBox("ftyp", Buffer.from("iso600000001iso6")),
             status: 206,
-        })) as DownloadSourceHttpClient["request"];
+        }));
 
         await expect(
             selectHLSProfile(
@@ -134,9 +135,9 @@ describe("HLS profile selection", () => {
 
     test("recognizes ID3 plus ADTS behind an opaque SAMPLE-AES locator", async () => {
         const prefix = Buffer.concat([createId3Tag(Buffer.from("timestamp")), createAdtsHeader(64)]);
-        const request = vi.fn<DownloadSourceHttpClient["request"]>(async (_url, options) => {
+        const request = createMockRequest(async (_url, options) => {
             expect(options?.headers).toMatchObject({ Range: "bytes=0-16383", "Accept-Encoding": "identity" });
-            return { data: prefix, status: 206 } as never;
+            return { data: prefix, status: 206 };
         });
         const http = createHttp(request);
 
@@ -151,10 +152,10 @@ describe("HLS profile selection", () => {
         prefix[0] = 0x47;
         prefix[188] = 0x47;
         prefix[376] = 0x47;
-        const request = vi.fn<DownloadSourceHttpClient["request"]>(async () => ({
+        const request = createMockRequest(async () => ({
             data: prefix,
             status: 206,
-        })) as DownloadSourceHttpClient["request"];
+        }));
 
         await expect(
             selectHLSProfile(createSampleAesPlaylist("https://media.example/opaque"), createHttp(request), signal()),
@@ -162,10 +163,10 @@ describe("HLS profile selection", () => {
     });
 
     test("rejects an opaque SAMPLE-AES payload without a supported profile", async () => {
-        const request = vi.fn<DownloadSourceHttpClient["request"]>(async () => ({
+        const request = createMockRequest(async () => ({
             data: Buffer.from("not media"),
             status: 206,
-        })) as DownloadSourceHttpClient["request"];
+        }));
 
         await expect(
             selectHLSProfile(createSampleAesPlaylist("https://media.example/opaque"), createHttp(request), signal()),
@@ -243,13 +244,22 @@ function createPlaylist(segments: HLSMediaPlaylist["segments"], keys: HLSMediaPl
     };
 }
 
+function createMockRequest(
+    implementation?: (
+        url: string,
+        options?: AxiosRequestConfig,
+    ) => Promise<{ readonly data: Buffer; readonly status: number }>,
+): Mock & DownloadSourceHttpClient["request"] {
+    return vi.fn(implementation) as unknown as Mock & DownloadSourceHttpClient["request"];
+}
+
 function unusedHttp(): DownloadSourceHttpClient {
-    return createHttp(vi.fn<DownloadSourceHttpClient["request"]>());
+    return createHttp(createMockRequest());
 }
 
 function createHttp(request: DownloadSourceHttpClient["request"]): DownloadSourceHttpClient {
     return {
-        get: vi.fn<DownloadSourceHttpClient["get"]>(),
+        get: vi.fn() as unknown as DownloadSourceHttpClient["get"],
         request,
     };
 }

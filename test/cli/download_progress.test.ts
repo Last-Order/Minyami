@@ -7,7 +7,7 @@ import { SourceDownloadSnapshot } from "@/core/download/controller";
 import { DownloadController } from "@/core/download/downloader";
 import logger from "@/utils/log";
 
-// Ink's ESM renderer loads Yoga through top-level await; exercise the real renderer in the ESM CLI smoke checks.
+// Mock Ink so unit tests can inspect render, rerender, and unmount calls without driving a terminal.
 vi.mock("ink", () => ({ Text: "ink-text", render: vi.fn() }));
 
 const instance = {

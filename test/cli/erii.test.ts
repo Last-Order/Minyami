@@ -1,6 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import "../helpers/cli_rendering";
 import { Erii, type TypedCommandHandler } from "erii";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { MinyamiCliSchema } from "@/cli/schema";
 
 interface TestCliSchema extends MinyamiCliSchema {

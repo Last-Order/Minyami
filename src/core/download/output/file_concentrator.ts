@@ -36,7 +36,7 @@ function prefixKey(prefix: DownloadOutputPrefix): string {
 }
 
 function toError(error: unknown): Error {
-    // Jest and stream internals may surface errors from another realm, where instanceof is false.
+    // Stream internals and cross-realm boundaries may surface errors where instanceof is false.
     if (
         typeof error === "object" &&
         error !== null &&

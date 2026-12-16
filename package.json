@@ -16,12 +16,12 @@
     },
     "scripts": {
         "build": "tsdown",
-        "typecheck": "tsc --noEmit",
+        "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
         "test": "vitest run",
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",
-        "lint": "prettier ./src/**/* ./test/**/* vitest.config.mjs ./tsdown.config.mjs ./tsconfig*.json ./.github/workflows/*.yml --check",
-        "lint-fix": "prettier ./src/**/* ./test/**/* vitest.config.mjs ./tsdown.config.mjs ./tsconfig*.json ./.github/workflows/*.yml --write",
+        "lint": "prettier ./src/**/* ./test/**/* ./vitest.config.mjs ./tsdown.config.mjs ./tsconfig*.json ./.github/workflows/*.yml --check",
+        "lint-fix": "prettier ./src/**/* ./test/**/* ./vitest.config.mjs ./tsdown.config.mjs ./tsconfig*.json ./.github/workflows/*.yml --write",
         "prepare": "husky install"
     },
     "bin": {

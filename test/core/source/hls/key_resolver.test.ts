@@ -5,6 +5,7 @@ import { KeyStore } from "@/core/download/infrastructure/key_store";
 import { createHLSKeyResolver } from "@/core/source/hls/key_resolver";
 import {
     HLSHttpKeyReference,
+    HLSKeyReferenceKind,
     HLSMediaPlaylist,
     HLSPlaylistKind,
     HLSSegmentKind,
@@ -47,7 +48,7 @@ describe("HLSKeyResolver", () => {
 
 function createKeyReference(name: string): HLSHttpKeyReference {
     const url = `https://media.example/${name}.key`;
-    return { kind: "http", id: url, url };
+    return { kind: HLSKeyReferenceKind.Http, id: url, url };
 }
 
 function createPlaylist(references: readonly HLSHttpKeyReference[]): HLSMediaPlaylist {

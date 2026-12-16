@@ -41,8 +41,8 @@ const catalog: StreamCatalog = {
 };
 
 afterEach(() => {
-    delete (process.stdin as NodeJS.ReadStream & { isTTY?: boolean }).isTTY;
-    delete (process.stdout as NodeJS.WriteStream & { isTTY?: boolean }).isTTY;
+    Reflect.deleteProperty(process.stdin, "isTTY");
+    Reflect.deleteProperty(process.stdout, "isTTY");
 });
 
 describe("interactive stream selector", () => {

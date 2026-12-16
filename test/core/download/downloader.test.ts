@@ -283,8 +283,8 @@ describe("createDownloader", () => {
                 },
             };
             const downloader = createDownloader(source, { tempDir: directory });
-            let criticalError: Error | undefined;
-            downloader.once("critical-error", (error: Error) => {
+            let criticalError: unknown;
+            downloader.once("critical-error", (error) => {
                 criticalError = error;
             });
 

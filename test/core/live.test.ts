@@ -41,7 +41,9 @@ describe("createLiveDownloader", () => {
                     taskAttempts: 2,
                 });
                 const chunkErrors: string[] = [];
-                downloader.on("chunk-error", (error) => chunkErrors.push(error.message));
+                downloader.on("chunk-error", (error) =>
+                    chunkErrors.push(error instanceof Error ? error.message : String(error)),
+                );
 
                 await downloader.download();
 

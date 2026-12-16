@@ -7,6 +7,7 @@ import { PlaylistLoader } from "@/core/source/hls/playlist/loader";
 import {
     HLSKeyReferenceKind,
     HLSMediaPlaylist,
+    HLSMediaSegment,
     HLSPlaylistKind,
     HLSSegmentKind,
 } from "@/core/source/hls/playlist/parser";
@@ -187,12 +188,12 @@ describe("HLSMediaPlaylistCursor", () => {
             id: "abematv-license://asset",
             uri: "abematv-license://asset",
         } as const;
-        const createSegment = (url: string, sequenceId: number) => ({
+        const createSegment = (url: string, sequenceId: number): HLSMediaSegment => ({
             kind: HLSSegmentKind.Media,
             url,
             duration: 0.001,
             sequenceId,
-            encryption: { method: "AES-128" as const, key },
+            encryption: { method: "AES-128", key },
         });
         const initial: HLSMediaPlaylist = {
             kind: HLSPlaylistKind.Media,

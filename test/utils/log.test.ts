@@ -23,7 +23,7 @@ describe("ConsoleLogger", () => {
                 `,
             ],
             {
-                cwd: resolve(__dirname, "../.."),
+                cwd: resolve(import.meta.dirname, "../.."),
                 encoding: "utf8",
                 env: { ...process.env, FORCE_COLOR: undefined, NO_COLOR: undefined, NODE_DISABLE_COLORS: undefined },
             },

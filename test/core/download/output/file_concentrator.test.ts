@@ -190,11 +190,11 @@ describe("FileConcentrator", () => {
             const createWriteStream = fs.createWriteStream;
             const content = "content".repeat(512 * 1024);
             let writeCallCount = 0;
-            let notifyWriteCompleted: () => void;
+            let notifyWriteCompleted!: () => void;
             const writeCompleted = new Promise<void>((resolve) => {
                 notifyWriteCompleted = resolve;
             });
-            let releaseWriteCallback: () => void;
+            let releaseWriteCallback!: () => void;
             const writeCallbackReleased = new Promise<void>((resolve) => {
                 releaseWriteCallback = resolve;
             });
@@ -203,14 +203,20 @@ describe("FileConcentrator", () => {
                 const write = stream.write.bind(stream);
                 stream.write = ((chunk, encoding?, callback?) => {
                     writeCallCount++;
-                    const callerCallback = typeof encoding === "function" ? encoding : callback;
-                    const actualEncoding = typeof encoding === "string" ? encoding : undefined;
-                    return write(chunk, actualEncoding, (error) => {
+                    const callerCallback =
+                        typeof encoding === "function"
+                            ? encoding
+                            : typeof callback === "function"
+                              ? callback
+                              : undefined;
+                    const actualEncoding = typeof encoding === "string" ? (encoding as BufferEncoding) : undefined;
+                    const onWritten = (error?: Error | null) => {
                         if (stream.bytesWritten === Buffer.byteLength(content)) {
                             notifyWriteCompleted();
                         }
                         void writeCallbackReleased.then(() => callerCallback?.(error));
-                    });
+                    };
+                    return actualEncoding ? write(chunk, actualEncoding, onWritten) : write(chunk, onWritten);
                 }) as typeof stream.write;
                 return stream;
             });
@@ -253,7 +259,7 @@ describe("FileConcentrator", () => {
             await concentrator.waitAllFilesWritten(20);
 
             expect(outputStream).toBeDefined();
-            expect(outputStream.listenerCount("close")).toBe(0);
+            expect(outputStream?.listenerCount("close")).toBe(0);
         });
     });
 });
