@@ -8,6 +8,17 @@ import logger from "./log";
 const WINDOWS_INTERNET_SETTINGS_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
 const REGISTRY_ITEM_PATTERN = /^(.*?)\s+(REG_(?:SZ|MULTI_SZ|EXPAND_SZ|DWORD|QWORD|BINARY|NONE))\s+([^\s].*)$/;
 
+export interface CreateProxyAgentOptions {
+    /** Treat a proxy server without a protocol prefix as SOCKS5 for backward compatibility. */
+    readonly allowNonPrefixSocksProxy?: boolean;
+}
+
+export interface ResolveDefaultProxyOptions {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly platform?: NodeJS.Platform;
+    readonly readWindowsSettings?: () => Promise<ReadonlyMap<string, string>>;
+}
+
 export function parseWindowsInternetSettings(output: string): ReadonlyMap<string, string> {
     const values = new Map<string, string>();
     for (const rawLine of output.split(/\r?\n/)) {
@@ -51,115 +62,80 @@ function parseProxyAddress(proxy: string, pattern: RegExp): [host: string, port:
     return [host, port];
 }
 
-class ProxyAgentHelper {
-    proxyAgentInstance: Agent | undefined;
-    isEnableProxy = true;
-
-    /**
-     * Set up proxy server and initialize the proxy agent instance
-     * @param proxy
-     * @param params
-     * @param params.allowNonPrefixSocksProxy Treat proxy server without protocol as socks5 proxy for backward compatibility
-     */
-    setProxy(proxy: string, { allowNonPrefixSocksProxy = false } = {}) {
-        if (!proxy) {
-            return;
-        }
-        if (proxy.startsWith("http://") || proxy.startsWith("https://")) {
-            // HTTP Proxy
-            this.proxyAgentInstance = new HttpsProxyAgent(proxy, {
-                keepAlive: true,
-            });
-            logger.debug(`HTTP/HTTPS Proxy set: ${proxy}`);
-        } else if (proxy.startsWith("socks")) {
-            if (proxy.startsWith("socks4")) {
-                throw new InvalidProxyServerError("Socks4 is not supported. Please use HTTP or Socks5 proxy.");
-            }
-            // Socks5 Proxy
-            const [host, port] = parseProxyAddress(proxy, /^socks(?:5h?)?[:：]\/\/(.+)[:：](\d+)$/);
-            this.proxyAgentInstance = new SocksProxyAgent(`socks5h://${host}:${port}`, {
-                keepAlive: true,
-            });
-            logger.debug(`Socks5 Proxy set: socks5h://${host}:${port}`);
-        } else if (allowNonPrefixSocksProxy && !proxy.match(/\//)) {
-            // For compatibility, use proxy without protocol as socks5 proxy
-            const [host, port] = parseProxyAddress(proxy, /^(.+)[:：](\d+)$/);
-            this.proxyAgentInstance = new SocksProxyAgent(`socks5h://${host}:${port}`, {
-                keepAlive: true,
-            });
-            logger.debug(`Socks5 Proxy set: socks5h://${host}:${port}`);
-        } else if (proxy.includes(":")) {
-            // Treat as an http proxy without protocol prefix
-            const [host, port] = parseProxyAddress(proxy, /^(.+)[:：](\d+)$/);
-            this.proxyAgentInstance = new HttpsProxyAgent(`http://${host}:${port}`, {
-                keepAlive: true,
-            });
-            logger.debug(`HTTP Proxy set: http://${host}:${port}`);
-        } else {
-            throw new InvalidProxyServerError("Proxy server invalid.");
-        }
-    }
-
-    /**
-     * Disable the proxy
-     */
-    disableProxy() {
-        this.isEnableProxy = false;
-    }
-
-    getProxyAgentInstance(): Agent | undefined {
-        if (!this.isEnableProxy) {
-            return undefined;
-        }
-        return this.proxyAgentInstance;
-    }
-
-    /**
-     * Read proxy configuration from environment variables.
-     * By default, ALL_PROXY, HTTP_PROXY and HTTPS_PROXY will be used.
-     * Note: environment variables will override system proxy in Windows.
-     */
-    readProxyConfigurationFromEnv() {
-        const proxySettings = process.env.ALL_PROXY || process.env.HTTP_PROXY || process.env.HTTPS_PROXY;
-        if (proxySettings) {
-            this.setProxy(proxySettings);
-        }
-    }
-
-    /**
-     * Read Windows system proxy from registry
-     */
-    async readWindowsSystemProxy() {
-        if (process.platform !== "win32") {
-            // not a windows environment
-            return;
-        }
-        try {
-            const values = await readWindowsInternetSettings();
-            const proxyServer = values.get("ProxyServer");
-            const isProxyEnable = values.get("ProxyEnable") === "0x1";
-            if (isProxyEnable && proxyServer) {
-                if (proxyServer.startsWith("socks=")) {
-                    // socks proxy
-                    this.setProxy(proxyServer.replace("socks=", "socks5://"));
-                } else {
-                    this.setProxy(`http://${proxyServer}`);
-                }
-            }
-        } catch {
-            // ignore
-        }
-    }
-}
-
-export function createProxyAgent(proxy: string, options: { allowNonPrefixSocksProxy?: boolean } = {}): Agent {
-    const helper = new ProxyAgentHelper();
-    helper.setProxy(proxy, options);
-    const agent = helper.getProxyAgentInstance();
-    if (!agent) {
+function normalizeProxySpec(proxy: string, allowNonPrefixSocksProxy: boolean): { kind: "http" | "socks"; url: string } {
+    if (!proxy) {
         throw new InvalidProxyServerError("Proxy server invalid.");
     }
-    return agent;
+    if (proxy.startsWith("http://") || proxy.startsWith("https://")) {
+        return { kind: "http", url: proxy };
+    }
+    if (proxy.startsWith("socks")) {
+        if (proxy.startsWith("socks4")) {
+            throw new InvalidProxyServerError("Socks4 is not supported. Please use HTTP or Socks5 proxy.");
+        }
+        const [host, port] = parseProxyAddress(proxy, /^socks(?:5h?)?[:：]\/\/(.+)[:：](\d+)$/);
+        return { kind: "socks", url: `socks5h://${host}:${port}` };
+    }
+    if (allowNonPrefixSocksProxy && !proxy.match(/\//)) {
+        // For compatibility, treat an explicit bare host:port proxy as SOCKS5.
+        const [host, port] = parseProxyAddress(proxy, /^(.+)[:：](\d+)$/);
+        return { kind: "socks", url: `socks5h://${host}:${port}` };
+    }
+    if (proxy.includes(":")) {
+        // Treat an environment or system bare host:port proxy as HTTP.
+        const [host, port] = parseProxyAddress(proxy, /^(.+)[:：](\d+)$/);
+        return { kind: "http", url: `http://${host}:${port}` };
+    }
+    throw new InvalidProxyServerError("Proxy server invalid.");
 }
 
-export default new ProxyAgentHelper();
+export function createProxyAgent(proxy: string, options: CreateProxyAgentOptions = {}): Agent {
+    const resolved = normalizeProxySpec(proxy, Boolean(options.allowNonPrefixSocksProxy));
+    if (resolved.kind === "socks") {
+        logger.debug(`Socks5 Proxy set: ${resolved.url}`);
+        return new SocksProxyAgent(resolved.url, { keepAlive: true });
+    }
+    logger.debug(`HTTP/HTTPS Proxy set: ${resolved.url}`);
+    return new HttpsProxyAgent(resolved.url, { keepAlive: true });
+}
+
+/**
+ * Resolves a default proxy URL from environment variables or Windows system settings.
+ * Environment variables take precedence over Windows system settings; NO_PROXY disables both.
+ */
+export async function resolveDefaultProxy(options: ResolveDefaultProxyOptions = {}): Promise<string | undefined> {
+    const env = options.env ?? process.env;
+    if (env.NO_PROXY) {
+        return undefined;
+    }
+
+    const envProxy = env.ALL_PROXY || env.HTTP_PROXY || env.HTTPS_PROXY;
+    if (envProxy) {
+        // Normalize env proxy with HTTP default for bare host:port so downstream agent creation preserves env semantics.
+        return normalizeProxySpec(envProxy, false).url;
+    }
+
+    const platform = options.platform ?? process.platform;
+    if (platform !== "win32") {
+        return undefined;
+    }
+
+    try {
+        const readSettings = options.readWindowsSettings ?? readWindowsInternetSettings;
+        const values = await readSettings();
+        const proxyServer = values.get("ProxyServer");
+        const isProxyEnable = values.get("ProxyEnable") === "0x1";
+        if (!isProxyEnable || !proxyServer) {
+            return undefined;
+        }
+        const candidate = proxyServer.startsWith("socks=")
+            ? proxyServer.replace("socks=", "socks5://")
+            : proxyServer.includes("://")
+              ? proxyServer
+              : `http://${proxyServer}`;
+        return normalizeProxySpec(candidate, false).url;
+    } catch {
+        // Unreadable or unsupported Windows registry proxy settings are ignored rather than failing startup.
+        return undefined;
+    }
+}

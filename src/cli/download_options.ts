@@ -9,6 +9,10 @@ export interface CliDownloadConfiguration {
     readonly downloader: LiveDownloaderConfig;
 }
 
+export interface CliDownloadConfigurationContext {
+    readonly defaultProxy?: string;
+}
+
 /** Applies config-file defaults without mutating the command parser's option object. */
 export function mergeCliOptions(options: CliOptions, fileOptions: Readonly<Record<string, unknown>>): CliOptions {
     const merged: CliOptions = { ...fileOptions };
@@ -21,7 +25,10 @@ export function mergeCliOptions(options: CliOptions, fileOptions: Readonly<Recor
 }
 
 /** Explicitly adapts CLI names and policies to the compatibility-sensitive core API. */
-export function createCliDownloadConfiguration(options: CliOptions): CliDownloadConfiguration {
+export function createCliDownloadConfiguration(
+    options: CliOptions,
+    context: CliDownloadConfigurationContext = {},
+): CliDownloadConfiguration {
     const skipSubtitlesReasons = [
         options.slice ? "--slice is enabled" : undefined,
         options.noMerge ? "--no-merge is enabled" : undefined,
@@ -39,7 +46,7 @@ export function createCliDownloadConfiguration(options: CliOptions): CliDownload
             // The CLI keeps one retry knob while the core enforces separate source-I/O and task budgets.
             sourceRequestAttempts: options.retries,
             taskAttempts: options.retries,
-            proxy: options.proxy,
+            proxy: options.proxy ?? context.defaultProxy,
             noMerge: !!options.noMerge,
             keepTemporaryFiles: !!options.keep,
             keepEncryptedChunks: !!options.keepEncryptedChunks,

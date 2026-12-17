@@ -2,9 +2,18 @@ import { afterEach, describe, expect, test, vi, type Mocked } from "vitest";
 import { installCliDownloadControls } from "@/cli/download_controls";
 import { installCliDownloadProgress } from "@/cli/download_progress";
 import { DownloadController } from "@/core/download/downloader";
-import logger from "@/utils/log";
+import { Logger, runWithLogger } from "@/utils/log";
 
 vi.mock("@/cli/download_progress", () => ({ installCliDownloadProgress: vi.fn(() => () => undefined) }));
+
+function createMockLogger(): Logger {
+    return {
+        debug: vi.fn(),
+        info: vi.fn(),
+        warning: vi.fn(),
+        error: vi.fn(),
+    };
+}
 
 afterEach(() => {
     vi.useRealTimers();
@@ -13,8 +22,9 @@ afterEach(() => {
 describe("CLI download controls", () => {
     test("gracefully stops on the first SIGINT and aborts on the second", () => {
         const downloader = createController();
+        const logger = createMockLogger();
         const previousListeners = new Set(process.listeners("SIGINT"));
-        const dispose = installCliDownloadControls(downloader, false, true);
+        const dispose = runWithLogger(logger, () => installCliDownloadControls(downloader, false, true));
         const listener = process.listeners("SIGINT").find((candidate) => !previousListeners.has(candidate));
 
         try {
@@ -22,6 +32,7 @@ describe("CLI download controls", () => {
             listener?.("SIGINT");
             expect(downloader.stop).toHaveBeenCalledTimes(1);
             expect(downloader.abort).not.toHaveBeenCalled();
+            expect(logger.info).toHaveBeenCalledWith("Ctrl+C pressed, waiting for known tasks to finish.");
 
             listener?.("SIGINT");
             expect(downloader.abort).toHaveBeenCalledTimes(1);
@@ -35,12 +46,12 @@ describe("CLI download controls", () => {
     test("reports snapshots while verbose mode is active and clears the timer", () => {
         vi.useFakeTimers();
         const downloader = createController();
-        const debug = vi.spyOn(logger, "debug").mockImplementation(() => undefined);
-        const dispose = installCliDownloadControls(downloader, true, false);
+        const logger = createMockLogger();
+        const dispose = runWithLogger(logger, () => installCliDownloadControls(downloader, true, false));
 
         vi.advanceTimersByTime(3000);
         expect(downloader.getSnapshot).toHaveBeenCalledTimes(1);
-        expect(debug).toHaveBeenCalledWith(
+        expect(logger.debug).toHaveBeenCalledWith(
             "Waiting tasks: 2, completed chunks: 3, successful chunks: 2, dropped chunks: 1, total discovered chunks: 5",
         );
 

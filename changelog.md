@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+-   Support per-session `logger` (`Logger | false`) in `DownloaderConfig` backed by a unified `AsyncLocalStorage`
+    execution context (shared with abort signals), and export the `Logger` type.
+-   Include `currentBytesPerSecond` on `chunk-downloaded` event payloads.
+
+### Changed
+
+-   Remove process-wide logger and proxy singletons from the reusable core: CLI proxy discovery now resolves default
+    proxies explicitly before creating the downloader, and non-TTY chunk progress lines are formatted in the CLI layer.
+-   Write console error logs to `stderr` instead of `stdout`, and replace CLI flag names in core warning and error
+    messages with library-neutral descriptions.
+
+### Fixed
+
+-   Stop warning about `keepEncryptedChunks` when `keepTemporaryFiles` (`--keep`) is enabled.
+
 ## 6.0.0-beta.13
 
 ### Added

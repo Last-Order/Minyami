@@ -14,6 +14,7 @@ export interface ChunkDownloadedInfo {
     totalChunkCount: number;
     successfulChunksPerSecond: string;
     successfulDurationRatio: string;
+    currentBytesPerSecond?: number;
     completionEta?: string;
 }
 

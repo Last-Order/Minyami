@@ -3,9 +3,9 @@ import { Instance, render } from "ink";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { installCliDownloadProgress } from "@/cli/download_progress";
 import { renderDownloadProgress } from "@/cli/download_progress_view";
-import { SourceDownloadSnapshot } from "@/core/download/controller";
+import { ChunkDownloadedInfo, SourceDownloadSnapshot } from "@/core/download/controller";
 import { DownloadController } from "@/core/download/downloader";
-import logger from "@/utils/log";
+import logger, { Logger, runWithLogger } from "@/utils/log";
 
 // Mock Ink so unit tests can inspect render, rerender, and unmount calls without driving a terminal.
 vi.mock("ink", () => ({ Text: "ink-text", render: vi.fn() }));
@@ -82,8 +82,8 @@ describe("CLI progress display", () => {
                 exitOnCtrlC: false,
             }),
         );
-        logger.progress("one chunk completed");
-        logger.progress("another chunk completed");
+        events.emit("chunk-downloaded", createChunkInfo());
+        events.emit("chunk-downloaded", createChunkInfo({ taskName: "chunk_1.ts" }));
         expect(instance.rerender).not.toHaveBeenCalled();
         expect(info).not.toHaveBeenCalled();
 
@@ -118,7 +118,6 @@ describe("CLI progress display", () => {
     test.each([false, true])("removes the dashboard before merging or muxing (live: %s)", (live) => {
         const { controller, events } = createController();
         const previousResizeListeners = process.stdout.listenerCount("resize");
-        const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
         dispose = installCliDownloadProgress(controller, live);
         events.emit("parsed");
         vi.mocked(controller.getSnapshot).mockReturnValue(
@@ -146,10 +145,6 @@ describe("CLI progress display", () => {
         expect(render).toHaveBeenCalledTimes(1);
         expect(instance.rerender).toHaveBeenCalledTimes(frameCount);
         expect(instance.unmount).toHaveBeenCalledTimes(1);
-        logger.info("Muxing audio and video tracks...");
-        logger.progress("plain progress restored");
-        expect(info).toHaveBeenCalledWith(expect.stringContaining("Muxing audio and video tracks..."));
-        expect(info).toHaveBeenCalledWith(expect.stringContaining("plain progress restored"));
     });
 
     test.each(["finished", "aborted", "failed"] as const)(
@@ -157,7 +152,6 @@ describe("CLI progress display", () => {
         (status) => {
             const { controller, events } = createController();
             const previousResizeListeners = process.stdout.listenerCount("resize");
-            const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
             dispose = installCliDownloadProgress(controller, true);
             events.emit("parsed");
             vi.mocked(controller.getSnapshot).mockReturnValue(createSnapshot({ status }));
@@ -175,12 +169,10 @@ describe("CLI progress display", () => {
             dispose();
             expect(instance.rerender).toHaveBeenCalledTimes(frameCount);
             expect(instance.unmount).toHaveBeenCalledTimes(1);
-            logger.progress("plain progress restored");
-            expect(info).toHaveBeenCalledWith(expect.stringContaining("plain progress restored"));
         },
     );
 
-    test.each(["stdout", "stderr", "dumb"])("keeps line logs for non-interactive %s", (stream) => {
+    test.each(["stdout", "stderr", "dumb"])("logs plain-text chunk progress for non-interactive %s", (stream) => {
         if (stream === "dumb") {
             process.env.TERM = "dumb";
         } else {
@@ -190,18 +182,38 @@ describe("CLI progress display", () => {
             });
         }
         const { controller, events } = createController();
-        const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
-        dispose = installCliDownloadProgress(controller, false);
-        events.emit("parsed");
-        vi.advanceTimersByTime(1000);
-        expect(render).not.toHaveBeenCalled();
-        logger.progress("plain progress");
-        expect(info).toHaveBeenCalledWith(expect.stringContaining("plain progress"));
+        const scopedLogger = createMockLogger();
+        runWithLogger(scopedLogger, () => {
+            dispose = installCliDownloadProgress(controller, false);
+            events.emit("parsed");
+            vi.advanceTimersByTime(1000);
+            expect(render).not.toHaveBeenCalled();
+
+            events.emit("chunk-downloaded", createChunkInfo({ currentBytesPerSecond: 6250 }));
+        });
+        expect(scopedLogger.info).toHaveBeenCalledWith(
+            "Processing chunk_0.ts finished. (Completed: 5 / 10 or 50.00% | Successful: 4 | Dropped: 1 | Current Speed: 0.05 Mbps | Completion ETA: 10s)",
+        );
+
+        dispose?.();
+        expect(events.eventNames()).toEqual([]);
     });
 
-    test("restores progress logs and releases subscriptions when Ink teardown throws", () => {
+    test("logs live plain-text chunk progress without percentage or ETA outside a TTY", () => {
+        Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: false });
         const { controller, events } = createController();
-        const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+        const scopedLogger = createMockLogger();
+        runWithLogger(scopedLogger, () => {
+            dispose = installCliDownloadProgress(controller, true);
+            events.emit("chunk-downloaded", createChunkInfo({ currentBytesPerSecond: 6250, completionEta: undefined }));
+        });
+        expect(scopedLogger.info).toHaveBeenCalledWith(
+            "Processing chunk_0.ts finished. (Completed: 5 / 10 discovered | Successful: 4 | Dropped: 1 | Current Speed: 0.05 Mbps)",
+        );
+    });
+
+    test("releases subscriptions when Ink teardown throws", () => {
+        const { controller, events } = createController();
         const error = new Error("Ink teardown failed");
         dispose = installCliDownloadProgress(controller, false);
         events.emit("parsed");
@@ -212,8 +224,6 @@ describe("CLI progress display", () => {
         expect(() => dispose?.()).toThrow(error);
         expect(events.eventNames()).toEqual([]);
         expect(vi.getTimerCount()).toBe(0);
-        logger.progress("progress restored after teardown failure");
-        expect(info).toHaveBeenCalledWith(expect.stringContaining("progress restored after teardown failure"));
     });
 
     test("redraws to fit a resized terminal and cleans up when disposed during a download", () => {
@@ -307,6 +317,31 @@ describe("progress view", () => {
         }
     });
 });
+
+function createMockLogger(): Logger {
+    return {
+        debug: vi.fn(),
+        info: vi.fn(),
+        warning: vi.fn(),
+        error: vi.fn(),
+    };
+}
+
+function createChunkInfo(overrides: Partial<ChunkDownloadedInfo> = {}): ChunkDownloadedInfo {
+    return {
+        taskName: "chunk_0.ts",
+        trackId: "main",
+        completedChunkCount: 5,
+        successfulChunkCount: 4,
+        droppedChunkCount: 1,
+        totalChunkCount: 10,
+        successfulChunksPerSecond: "0.40",
+        successfulDurationRatio: "1.20",
+        currentBytesPerSecond: 1_000_000,
+        completionEta: "10s",
+        ...overrides,
+    };
+}
 
 function createController() {
     const events = new EventEmitter();

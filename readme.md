@@ -145,6 +145,8 @@ await downloader.download();
 
 When `streamSelector` is omitted, the library selects the non-subtitle tracks from the highest-bandwidth option. To download and mux HLS WebVTT subtitles, return the desired subtitle tracks from the same option in `streamSelector` (requires `ffmpeg` on `PATH` or a configured MKV muxer with `preservesTimestamps: true`).
 
+Pass a custom `logger` (or `logger: false` to silence output) in downloader options to isolate, redirect, or disable session logs instead of relying on process-wide console logging. Library callers also configure proxies explicitly through the `proxy` option; automatic environment-variable and Windows system-proxy discovery applies only to the CLI.
+
 ## FAQ
 
 ### Do I need to keep the browser open while downloading?

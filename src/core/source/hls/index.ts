@@ -63,7 +63,9 @@ export class HLSSource implements DownloadSource {
         ];
         const hasSubtitles = orderedTracks.some(({ mediaTrack }) => mediaTrack.type === "subtitle");
         if (hasSubtitles && this.options.slice) {
-            throw new Error("HLS subtitle muxing requires a full download. Remove --slice or deselect the subtitles.");
+            throw new Error(
+                "HLS subtitle muxing requires a full download. Disable time slicing or deselect the subtitles.",
+            );
         }
 
         // Each selected Media Playlist owns independent sequence/dedup state even when tracks share one master.

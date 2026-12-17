@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import { getExecutionContext, iterateWithExecutionContext, runWithExecutionContext } from "./context";
 
 export interface AbortSignalLike {
     readonly aborted: boolean;
@@ -11,33 +11,20 @@ export interface TimedAbortScope {
     dispose(): void;
 }
 
-const abortSignalStorage = new AsyncLocalStorage<AbortSignal>();
-
 /** Runs one async branch with its cancellation signal available to every descendant operation. */
 export function runWithAbortSignal<T>(signal: AbortSignal, operation: () => T): T {
-    return abortSignalStorage.run(signal, operation);
+    return runWithExecutionContext({ abortSignal: signal }, operation);
 }
 
 /**
  * Re-enters the signal context for every iterator operation because creating an
  * async iterable does not execute its body or retain the caller's ALS store.
  */
-export async function* iterateWithAbortSignal<T>(
+export function iterateWithAbortSignal<T>(
     signal: AbortSignal,
     createIterable: () => AsyncIterable<T>,
 ): AsyncIterable<T> {
-    const iterator = runWithAbortSignal(signal, () => createIterable()[Symbol.asyncIterator]());
-    try {
-        while (true) {
-            const result = await runWithAbortSignal(signal, () => iterator.next());
-            if (result.done) {
-                return;
-            }
-            yield result.value;
-        }
-    } finally {
-        await runWithAbortSignal(signal, () => iterator.return?.());
-    }
+    return iterateWithExecutionContext({ abortSignal: signal }, createIterable);
 }
 
 /** Returns the signal owned by the current source or task branch. */
@@ -51,7 +38,7 @@ export function getAbortSignal(): AbortSignal {
 
 /** Allows low-level utilities to preserve standalone use when no download branch owns them. */
 export function getOptionalAbortSignal(): AbortSignal | undefined {
-    return abortSignalStorage.getStore();
+    return getExecutionContext()?.abortSignal;
 }
 
 /** Combines an upstream cancellation with a deadline because Axios accepts only one signal per request. */

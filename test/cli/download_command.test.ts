@@ -5,13 +5,21 @@ import { installCliDownloadControls } from "@/cli/download_controls";
 import { createArchiveDownloader } from "@/core/archive";
 import { DownloadController } from "@/core/download/downloader";
 import { createLiveDownloader } from "@/core/live";
-import ProxyAgentHelper from "@/utils/agent";
-import logger from "@/utils/log";
+import { resolveDefaultProxy } from "@/utils/agent";
+import { createConsoleLogger, getLogger, Logger } from "@/utils/log";
 
 vi.mock("@/core/archive");
 vi.mock("@/core/live");
 vi.mock("@/cli/config_file");
 vi.mock("@/cli/download_controls", () => ({ installCliDownloadControls: vi.fn() }));
+vi.mock("@/utils/agent", () => ({ resolveDefaultProxy: vi.fn() }));
+vi.mock("@/utils/log", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/utils/log")>();
+    return {
+        ...actual,
+        createConsoleLogger: vi.fn(),
+    };
+});
 
 const controller: DownloadController = {
     download: vi.fn<DownloadController["download"]>(),
@@ -29,31 +37,36 @@ const controller: DownloadController = {
     },
 };
 const dispose = vi.fn<() => void>();
-const originalNoProxy = process.env.NO_PROXY;
 const originalExitCode = process.exitCode;
+let createdLogger: Logger;
 
 beforeEach(() => {
-    delete process.env.NO_PROXY;
     process.exitCode = undefined;
+    createdLogger = {
+        debug: vi.fn(),
+        info: vi.fn(),
+        warning: vi.fn(),
+        error: vi.fn(),
+    };
+    vi.mocked(createConsoleLogger).mockReturnValue(createdLogger);
+    vi.mocked(resolveDefaultProxy).mockResolvedValue(undefined);
     vi.mocked(controller.download).mockResolvedValue(undefined);
     vi.mocked(readConfigFile).mockReturnValue({});
-    vi.mocked(createArchiveDownloader).mockReturnValue(controller);
-    vi.mocked(createLiveDownloader).mockReturnValue(controller);
-    vi.mocked(installCliDownloadControls).mockReturnValue(dispose);
-    vi.spyOn(ProxyAgentHelper, "disableProxy").mockImplementation(() => undefined);
-    vi.spyOn(ProxyAgentHelper, "readWindowsSystemProxy").mockResolvedValue(undefined);
-    vi.spyOn(ProxyAgentHelper, "readProxyConfigurationFromEnv").mockImplementation(() => undefined);
-    vi.spyOn(logger, "enableDebugMode").mockImplementation(() => undefined);
-    vi.spyOn(logger, "debug").mockImplementation(() => undefined);
-    vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    vi.mocked(createArchiveDownloader).mockImplementation(() => {
+        expect(getLogger()).toBe(createdLogger);
+        return controller;
+    });
+    vi.mocked(createLiveDownloader).mockImplementation(() => {
+        expect(getLogger()).toBe(createdLogger);
+        return controller;
+    });
+    vi.mocked(installCliDownloadControls).mockImplementation(() => {
+        expect(getLogger()).toBe(createdLogger);
+        return dispose;
+    });
 });
 
 afterEach(() => {
-    if (originalNoProxy === undefined) {
-        delete process.env.NO_PROXY;
-    } else {
-        process.env.NO_PROXY = originalNoProxy;
-    }
     process.exitCode = originalExitCode;
 });
 
@@ -63,28 +76,40 @@ describe("download command configuration", () => {
 
         await runDownloadCommand("custom://archive", {});
 
-        expect(ProxyAgentHelper.disableProxy).toHaveBeenCalledTimes(1);
-        expect(ProxyAgentHelper.readWindowsSystemProxy).not.toHaveBeenCalled();
-        expect(ProxyAgentHelper.readProxyConfigurationFromEnv).not.toHaveBeenCalled();
-        expect(logger.enableDebugMode).toHaveBeenCalledTimes(1);
+        expect(resolveDefaultProxy).not.toHaveBeenCalled();
+        expect(createConsoleLogger).toHaveBeenLastCalledWith({ debug: true });
         expect(createArchiveDownloader).toHaveBeenCalledWith(
             "custom://archive",
-            expect.objectContaining({ threads: 8 }),
+            expect.objectContaining({ threads: 8, proxy: undefined }),
         );
         expect(installCliDownloadControls).toHaveBeenCalledWith(controller, true, false);
         expect(controller.download).toHaveBeenCalledTimes(1);
         expect(dispose).toHaveBeenCalledTimes(1);
     });
 
-    test("explicit false flags override configuration defaults", async () => {
+    test("explicit false flags override configuration defaults and forward resolved default proxy", async () => {
         vi.mocked(readConfigFile).mockReturnValue({ noProxy: true, verbose: true });
+        vi.mocked(resolveDefaultProxy).mockResolvedValue("http://127.0.0.1:8080");
 
         await runDownloadCommand("custom://archive", { noProxy: false, verbose: false });
 
-        expect(ProxyAgentHelper.disableProxy).not.toHaveBeenCalled();
-        expect(ProxyAgentHelper.readProxyConfigurationFromEnv).toHaveBeenCalledTimes(1);
-        expect(logger.enableDebugMode).not.toHaveBeenCalled();
+        expect(resolveDefaultProxy).toHaveBeenCalledTimes(1);
+        expect(createConsoleLogger).toHaveBeenLastCalledWith({ debug: false });
+        expect(createArchiveDownloader).toHaveBeenCalledWith(
+            "custom://archive",
+            expect.objectContaining({ proxy: "http://127.0.0.1:8080" }),
+        );
         expect(installCliDownloadControls).toHaveBeenCalledWith(controller, false, false);
+    });
+
+    test("skips default proxy resolution when an explicit proxy is provided", async () => {
+        await runDownloadCommand("custom://archive", { proxy: "socks5://127.0.0.1:1080" });
+
+        expect(resolveDefaultProxy).not.toHaveBeenCalled();
+        expect(createArchiveDownloader).toHaveBeenCalledWith(
+            "custom://archive",
+            expect.objectContaining({ proxy: "socks5://127.0.0.1:1080" }),
+        );
     });
 
     test("uses merged defaults to select the live downloader", async () => {
@@ -92,7 +117,7 @@ describe("download command configuration", () => {
 
         await runDownloadCommand("custom://live", {});
 
-        expect(createLiveDownloader).toHaveBeenCalledTimes(1);
+        expect(createLiveDownloader).toHaveBeenCalledWith("custom://live", expect.any(Object));
         expect(createArchiveDownloader).not.toHaveBeenCalled();
         expect(installCliDownloadControls).toHaveBeenCalledWith(controller, false, true);
     });
@@ -103,7 +128,7 @@ describe("download command configuration", () => {
         await runDownloadCommand("custom://archive", { threads: 3, noProxy: true });
 
         expect(process.exitCode).toBeUndefined();
-        expect(logger.error).not.toHaveBeenCalled();
+        expect(createdLogger.error).not.toHaveBeenCalled();
         expect(createArchiveDownloader).toHaveBeenCalledWith(
             "custom://archive",
             expect.objectContaining({ threads: 3 }),
@@ -118,7 +143,7 @@ describe("download command configuration", () => {
         await runDownloadCommand("custom://archive", {});
 
         expect(process.exitCode).toBe(1);
-        expect(logger.error).not.toHaveBeenCalled();
+        expect(createdLogger.error).not.toHaveBeenCalled();
         expect(dispose).toHaveBeenCalledTimes(1);
     });
 });

@@ -65,3 +65,4 @@ export {
 export type { MediaContainer } from "./core/media_container";
 export { FFmpegMuxer, MkvmergeMuxer } from "./core/muxer";
 export type { ExecutableRunner, Muxer, MuxInput, MuxRequest } from "./core/muxer";
+export type { Logger } from "./utils/log";

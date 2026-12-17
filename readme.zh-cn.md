@@ -143,6 +143,8 @@ await downloader.download();
 
 未设置 `streamSelector` 时，库会选择最高带宽选项中除字幕外的全部轨道。如需下载并混流 HLS WebVTT 字幕，请在 `streamSelector` 中一并返回同一选项内的字幕轨道（需要 `PATH` 中存在 `ffmpeg`，或配置带有 `preservesTimestamps: true` 的 MKV 混流器）。
 
+可以通过下载选项中的 `logger` 传入自定义日志实现（或传入 `logger: false` 静默输出）来按会话隔离、重定向或关闭日志。作为库调用时，代理同样通过 `proxy` 选项显式配置；自动读取环境变量和 Windows 系统代理仅适用于 CLI。
+
 ## 常见问题
 
 ### 下载时需要保持浏览器窗口打开吗？

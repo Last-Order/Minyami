@@ -1,6 +1,8 @@
 import { Instance, render, Text } from "ink";
 import { createElement } from "react";
+import { ChunkDownloadedInfo } from "@/core/download/controller";
 import { DownloadController } from "@/core/download/downloader";
+import { bindExecutionContext } from "@/utils/context";
 import logger from "@/utils/log";
 import { renderDownloadProgress } from "./download_progress_view";
 
@@ -10,14 +12,37 @@ const REFRESH_INTERVAL_MS = 200;
 export function installCliDownloadProgress(downloader: DownloadController, live: boolean): () => void {
     // Both streams must share an interactive terminal so warnings cannot race redirected progress output.
     if (!process.stdout.isTTY || !process.stderr.isTTY || process.env.TERM === "dumb") {
-        return () => undefined;
+        let disposed = false;
+        const onChunkDownloaded = bindExecutionContext((info: ChunkDownloadedInfo) => {
+            const bytesPerSecond = info.currentBytesPerSecond ?? downloader.getSnapshot().currentBytesPerSecond ?? 0;
+            const bandwidth = `${((bytesPerSecond * 8) / 1_000_000).toFixed(2)} Mbps`;
+            if (live) {
+                logger.info(
+                    `Processing ${info.taskName} finished. (Completed: ${info.completedChunkCount} / ${info.totalChunkCount} discovered | Successful: ${info.successfulChunkCount} | Dropped: ${info.droppedChunkCount} | Current Speed: ${bandwidth})`,
+                );
+                return;
+            }
+            const percentage =
+                info.totalChunkCount === 0
+                    ? "100.00"
+                    : ((info.completedChunkCount / info.totalChunkCount) * 100).toFixed(2);
+            logger.info(
+                `Processing ${info.taskName} finished. (Completed: ${info.completedChunkCount} / ${info.totalChunkCount} or ${percentage}% | Successful: ${info.successfulChunkCount} | Dropped: ${info.droppedChunkCount} | Current Speed: ${bandwidth} | Completion ETA: ${info.completionEta})`,
+            );
+        });
+        downloader.on("chunk-downloaded", onChunkDownloaded);
+        return () => {
+            if (!disposed) {
+                disposed = true;
+                downloader.off("chunk-downloaded", onChunkDownloaded);
+            }
+        };
     }
 
     const terminal = process.stdout;
     let instance: Instance | undefined;
     let previousFrame = "";
     let timer: ReturnType<typeof setInterval> | undefined;
-    let resumeProgressLogs: (() => void) | undefined;
     let disposed = false;
 
     const frame = () =>
@@ -49,7 +74,6 @@ export function installCliDownloadProgress(downloader: DownloadController, live:
             exitOnCtrlC: false,
             interactive: true,
         });
-        resumeProgressLogs = logger.suppressProgressLogs();
         // Polling coalesces fast chunk completions and lets speed decay while no chunks complete.
         timer = setInterval(refresh, REFRESH_INTERVAL_MS);
         timer.unref();
@@ -73,7 +97,6 @@ export function installCliDownloadProgress(downloader: DownloadController, live:
                 // Replace pending frames as well, so Ink's final flush cannot restore the dashboard on exit.
                 instance.rerender(null);
             } finally {
-                resumeProgressLogs?.();
                 // Ink flushes the empty view, restores console output and releases its terminal resources.
                 instance.unmount();
             }

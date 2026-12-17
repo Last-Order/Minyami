@@ -2,7 +2,7 @@ import * as path from "path";
 import { MediaContainer } from "@/core/media_container";
 import { DownloadItem, DownloadSource, DownloadSourceContext, SourceTrack } from "@/core/source/types";
 import { iterateWithAbortSignal, runWithAbortSignal } from "@/utils/abort";
-import logger from "@/utils/log";
+import logger, { getLogger, Logger, noopLogger, runWithLogger } from "@/utils/log";
 import { NormalizedDownloaderConfig, normalizeDownloaderConfig } from "../config";
 import {
     ChunkDownloadedInfo,
@@ -44,6 +44,8 @@ type Cancellation = "none" | "graceful" | "hard";
  */
 export class DownloadSession {
     private readonly config: NormalizedDownloaderConfig;
+    private readonly logger: Logger;
+    private readonly http: DownloadHttpClient;
     private readonly keys = new KeyStore();
     private readonly encryptionHandlers = createDefaultEncryptionHandlerRegistry();
     private readonly executor: ChunkExecutor;
@@ -66,18 +68,31 @@ export class DownloadSession {
         private readonly source: DownloadSource,
         config: DownloaderConfig = {},
     ) {
-        this.config = normalizeDownloaderConfig(config);
-        const http = new DownloadHttpClient(this.config);
-        this.executor = new ChunkExecutor(http, this.keys, this.encryptionHandlers);
+        this.logger = config.logger === false ? noopLogger : (config.logger ?? getLogger());
+        const { normalizedConfig, http } = runWithLogger(this.logger, () => {
+            const normalizedConfig = normalizeDownloaderConfig(config);
+            return {
+                normalizedConfig,
+                http: new DownloadHttpClient(normalizedConfig),
+            };
+        });
+        this.config = normalizedConfig;
+        this.http = http;
+        this.executor = new ChunkExecutor(this.http, this.keys, this.encryptionHandlers);
         this.output = new OutputSession(this.config);
         this.sourceContext = {
             // Sources receive policy-aware capabilities, never the downloader's scheduler or raw configuration.
-            http: new RetryingSourceHttpClient(http, this.config.sourceRequestAttempts),
+            http: new RetryingSourceHttpClient(this.http, this.config.sourceRequestAttempts),
             keys: this.keys,
         };
     }
 
-    async download(): Promise<void> {
+    download(): Promise<void> {
+        // Bind the session logger once at the lifecycle boundary so collaborators, sources, and muxers inherit it.
+        return runWithLogger(this.logger, () => this.runDownload());
+    }
+
+    private async runDownload(): Promise<void> {
         if (this.state.kind !== "idle") {
             throw new Error("This download controller has already been started.");
         }
@@ -182,6 +197,8 @@ export class DownloadSession {
             }
             this.fail(error);
             throw error;
+        } finally {
+            this.http.destroy();
         }
     }
 
@@ -207,10 +224,12 @@ export class DownloadSession {
         this.taskAbort.abort();
         this.scheduler?.abort();
         this.output.abort();
-        logger.info("Force stop requested. Waiting for active operations to settle.");
-        if (workspaceMayExist && this.output.tempPath) {
-            logger.info(`Your temporary files are located at [${path.resolve(this.output.tempPath)}]`);
-        }
+        runWithLogger(this.logger, () => {
+            logger.info("Force stop requested. Waiting for active operations to settle.");
+            if (workspaceMayExist && this.output.tempPath) {
+                logger.info(`Your temporary files are located at [${path.resolve(this.output.tempPath)}]`);
+            }
+        });
     }
 
     getSnapshot(): SourceDownloadSnapshot {
@@ -310,9 +329,9 @@ export class DownloadSession {
             totalChunkCount: progress.totalChunkCount,
             successfulChunksPerSecond: this.manifest.successfulChunksPerSecond(),
             successfulDurationRatio: this.manifest.successfulDurationRatio(),
+            currentBytesPerSecond: this.bandwidth.bytesPerSecond(),
             ...(!this.source.continuous ? { completionEta: this.manifest.completionEta() } : {}),
         };
-        this.logTaskSuccess(chunkInfo);
         this.events.emit("chunk-downloaded", chunkInfo);
     }
 
@@ -452,7 +471,7 @@ export class DownloadSession {
 
     private fail(error: unknown): void {
         this.state = { kind: "failed" };
-        logger.error("Aborted due to critical error.", error as Error);
+        logger.error("Aborted due to critical error.", error);
         if ((this.source.continuous || this.output.getOutputPaths().length > 0) && this.output.tempPath) {
             logger.info(`Your temporary files are located at [${path.resolve(this.output.tempPath)}]`);
         }
@@ -526,23 +545,6 @@ export class DownloadSession {
             case "finished":
                 return "finished";
         }
-    }
-
-    private logTaskSuccess(info: ChunkDownloadedInfo): void {
-        const bandwidth = `${((this.bandwidth.bytesPerSecond() * 8) / 1_000_000).toFixed(2)} Mbps`;
-        if (this.source.continuous) {
-            logger.progress(
-                `Processing ${info.taskName} finished. (Completed: ${info.completedChunkCount} / ${info.totalChunkCount} discovered | Successful: ${info.successfulChunkCount} | Dropped: ${info.droppedChunkCount} | Current Speed: ${bandwidth})`,
-            );
-            return;
-        }
-        const percentage =
-            info.totalChunkCount === 0
-                ? "100.00"
-                : ((info.completedChunkCount / info.totalChunkCount) * 100).toFixed(2);
-        logger.progress(
-            `Processing ${info.taskName} finished. (Completed: ${info.completedChunkCount} / ${info.totalChunkCount} or ${percentage}% | Successful: ${info.successfulChunkCount} | Dropped: ${info.droppedChunkCount} | Current Speed: ${bandwidth} | Completion ETA: ${info.completionEta})`,
-        );
     }
 
     private logOutputPaths(outputPaths: readonly string[]): void {

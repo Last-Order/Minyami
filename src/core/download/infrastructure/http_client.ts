@@ -5,7 +5,7 @@ import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse } from "axios";
 import UA from "@/constants/ua";
 import { DownloadByteRange } from "@/core/source/types";
 import { createTimedAbortScope, getOptionalAbortSignal } from "@/utils/abort";
-import ProxyAgentHelper, { createProxyAgent } from "@/utils/agent";
+import { createProxyAgent } from "@/utils/agent";
 
 export interface DownloadHttpClientConfig {
     readonly proxy: string;
@@ -29,9 +29,7 @@ export class DownloadHttpClient {
     private readonly hasExplicitHostHeader: boolean;
 
     constructor(config: DownloadHttpClientConfig) {
-        this.agent = config.proxy
-            ? createProxyAgent(config.proxy, { allowNonPrefixSocksProxy: true })
-            : ProxyAgentHelper.getProxyAgentInstance();
+        this.agent = config.proxy ? createProxyAgent(config.proxy, { allowNonPrefixSocksProxy: true }) : undefined;
         this.hasExplicitHostHeader = Object.keys(config.headers).some((header) => header.toLowerCase() === "host");
         this.axios = axios.create({
             headers: {
@@ -134,5 +132,9 @@ export class DownloadHttpClient {
         } finally {
             abortScope.dispose();
         }
+    }
+
+    destroy(): void {
+        this.agent?.destroy();
     }
 }

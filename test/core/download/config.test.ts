@@ -1,6 +1,7 @@
 import * as path from "path";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { normalizeDownloaderConfig } from "@/core/download/config";
+import { Logger, runWithLogger } from "@/utils/log";
 
 describe("download configuration", () => {
     test("uses the current working directory as the default temporary base path", () => {
@@ -41,5 +42,37 @@ describe("download configuration", () => {
         [{ taskAttempts: 0 }, "Task attempt count"],
     ] as const)("rejects invalid execution policy %j", (config, message) => {
         expect(() => normalizeDownloaderConfig(config)).toThrow(message);
+    });
+
+    test("warns when keepEncryptedChunks is enabled without keepTemporaryFiles or noMerge", () => {
+        const createRecorder = () => {
+            const info = vi.fn();
+            const warning = vi.fn();
+            const logger: Logger = { debug: vi.fn(), info, warning, error: vi.fn() };
+            return { logger, info, warning };
+        };
+
+        const bareEncrypted = createRecorder();
+        runWithLogger(bareEncrypted.logger, () => normalizeDownloaderConfig({ keepEncryptedChunks: true }));
+        expect(bareEncrypted.info).toHaveBeenCalledWith("Encrypted chunks will not be deleted automatically.");
+        expect(bareEncrypted.warning).toHaveBeenCalledWith(
+            "keepEncryptedChunks should be used with keepTemporaryFiles or noMerge.",
+        );
+
+        const keptEncrypted = createRecorder();
+        runWithLogger(keptEncrypted.logger, () =>
+            normalizeDownloaderConfig({ keepEncryptedChunks: true, keepTemporaryFiles: true }),
+        );
+        expect(keptEncrypted.warning).not.toHaveBeenCalledWith(
+            "keepEncryptedChunks should be used with keepTemporaryFiles or noMerge.",
+        );
+
+        const unmergedEncrypted = createRecorder();
+        runWithLogger(unmergedEncrypted.logger, () =>
+            normalizeDownloaderConfig({ keepEncryptedChunks: true, noMerge: true }),
+        );
+        expect(unmergedEncrypted.warning).not.toHaveBeenCalledWith(
+            "keepEncryptedChunks should be used with keepTemporaryFiles or noMerge.",
+        );
     });
 });

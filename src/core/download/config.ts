@@ -52,18 +52,22 @@ export function normalizeDownloaderConfig(config: DownloaderConfig = {}): Normal
         throw new Error("Task attempt count must be a positive integer.");
     }
 
-    if (config.noMerge) {
+    const noMerge = !!config.noMerge;
+    const keepTemporaryFiles = !!config.keepTemporaryFiles;
+    const keepEncryptedChunks = !!config.keepEncryptedChunks;
+
+    if (noMerge) {
         // Unmerged chunks are the requested result, so automatic temporary cleanup would destroy them.
         logger.warning("Chunks will not be merged.");
         logger.warning("Temporary files will not be deleted automatically.");
-    } else if (config.keepTemporaryFiles) {
+    } else if (keepTemporaryFiles) {
         logger.warning("Temporary files will not be deleted automatically.");
     }
 
-    if (config.keepEncryptedChunks) {
+    if (keepEncryptedChunks) {
         logger.info("Encrypted chunks will not be deleted automatically.");
-        if (!config.noMerge) {
-            logger.warning("--keep-encrypted-chunks should be used with --keep.");
+        if (!noMerge && !keepTemporaryFiles) {
+            logger.warning("keepEncryptedChunks should be used with keepTemporaryFiles or noMerge.");
         }
     }
 
@@ -76,9 +80,9 @@ export function normalizeDownloaderConfig(config: DownloaderConfig = {}): Normal
         proxy: config.proxy || "",
         cookies: config.cookies,
         headers: parseHeaders(config.headers),
-        noMerge: !!config.noMerge,
-        keepTemporaryFiles: !!config.keepTemporaryFiles,
-        keepEncryptedChunks: !!config.keepEncryptedChunks,
+        noMerge,
+        keepTemporaryFiles,
+        keepEncryptedChunks,
         muxers: config.muxers === undefined ? createDefaultMuxers() : [...config.muxers],
     };
 }
