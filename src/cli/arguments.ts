@@ -17,17 +17,17 @@ export interface CliOptions {
     slice?: string;
 }
 
-const commandNames = ["help", "h", "version", "download", "d"];
-const explicitCommands = new Set(commandNames.flatMap((name) => [`-${name}`, `--${name}`]));
+const COMMAND_NAMES = new Set(["help", "h", "version", "download", "d"]);
+const EXPLICIT_COMMAND_FLAGS = new Set([...COMMAND_NAMES].flatMap((name) => [`-${name}`, `--${name}`]));
 
 export function normalizeCliArguments(args: readonly string[]): string[] {
-    const input = args[0];
-    // Erii reads process.argv during construction; route shorthand through its existing download command.
+    const firstArg = args[0];
+    // Erii reads process.argv during construction; route bare input shorthand through its existing download command.
     if (
-        !input ||
-        input.startsWith("-") ||
-        commandNames.includes(input) ||
-        args.some((arg) => explicitCommands.has(arg))
+        !firstArg ||
+        firstArg.startsWith("-") ||
+        COMMAND_NAMES.has(firstArg) ||
+        args.some((arg) => EXPLICIT_COMMAND_FLAGS.has(arg))
     ) {
         return [...args];
     }

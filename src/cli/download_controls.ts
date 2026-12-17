@@ -3,20 +3,29 @@ import { bindExecutionContext } from "@/utils/context";
 import logger from "@/utils/log";
 import { installCliDownloadProgress } from "./download_progress";
 
+const VERBOSE_SNAPSHOT_INTERVAL_MS = 3000;
+
 /** Installs process-facing progress and signal controls around one CLI download. */
 export function installCliDownloadControls(
     downloader: DownloadController,
     verbose: boolean,
-    handleSignals: boolean,
+    live: boolean,
 ): () => void {
-    const disposeProgress = installCliDownloadProgress(downloader, handleSignals);
+    const disposeProgress = installCliDownloadProgress(downloader, live);
+
     const reportVerboseSnapshot = bindExecutionContext(() => {
         const snapshot = downloader.getSnapshot();
         logger.debug(
-            `Waiting tasks: ${snapshot.pendingTaskCount}, completed chunks: ${snapshot.completedChunkCount}, successful chunks: ${snapshot.successfulChunkCount}, dropped chunks: ${snapshot.droppedChunkCount}, total discovered chunks: ${snapshot.totalChunkCount}`,
+            [
+                `Waiting tasks: ${snapshot.pendingTaskCount}`,
+                `completed chunks: ${snapshot.completedChunkCount}`,
+                `successful chunks: ${snapshot.successfulChunkCount}`,
+                `dropped chunks: ${snapshot.droppedChunkCount}`,
+                `total discovered chunks: ${snapshot.totalChunkCount}`,
+            ].join(", "),
         );
     });
-    const verboseTimer = verbose ? setInterval(reportVerboseSnapshot, 3000) : undefined;
+    const verboseTimer = verbose ? setInterval(reportVerboseSnapshot, VERBOSE_SNAPSHOT_INTERVAL_MS) : undefined;
 
     let sigintCount = 0;
     const onSigint = bindExecutionContext(() => {
@@ -28,11 +37,13 @@ export function installCliDownloadControls(
         }
         downloader.abort();
     });
-    if (handleSignals) {
+    // Live downloads intercept SIGINT so the first Ctrl+C drains known tasks instead of aborting immediately.
+    if (live) {
         process.on("SIGINT", onSigint);
     }
 
     return () => {
+        // Release process-level handles before terminal teardown so cleanup failures cannot leak them.
         if (verboseTimer) {
             clearInterval(verboseTimer);
         }

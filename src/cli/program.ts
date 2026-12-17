@@ -1,8 +1,10 @@
 import * as path from "path";
 import type { Erii } from "erii";
-import { timeStringToSeconds } from "../utils/time";
+import { timeStringToSeconds } from "@/utils/time";
 import type { CliOptions } from "./arguments";
 import type { MinyamiCliSchema } from "./schema";
+
+const INVALID_OUTPUT_FILENAME_CHARS = /[\*\:|\?<>]/;
 
 /** Share the production command definitions with parser tests without starting a download. */
 export function configureCli(
@@ -93,7 +95,7 @@ export function configureCli(
                     validateLogger("Output basename must be a string.");
                     return false;
                 }
-                if (path.basename(outputPath).match(/[\*\:|\?<>]/)) {
+                if (INVALID_OUTPUT_FILENAME_CHARS.test(path.basename(outputPath))) {
                     validateLogger("Filename should't contain :, |, <, >.");
                     return false;
                 }
@@ -171,19 +173,18 @@ export function configureCli(
         argument: {
             name: "range",
             description: 'Set time range in [<hh:mm:ss>-<hh:mm:ss> format]. eg. --slice "45:00-53:00"',
-            validate: (timeString, logger) => {
+            validate: (timeString, validateLogger) => {
                 if (typeof timeString !== "string" || !timeString.includes("-")) {
-                    logger(`Invalid time range`);
+                    validateLogger("Invalid time range");
                     return false;
                 }
                 try {
-                    const start = timeString.split("-")[0];
-                    const end = timeString.split("-")[1];
+                    const [start, end] = timeString.split("-");
                     timeStringToSeconds(start);
                     timeStringToSeconds(end);
                     return true;
-                } catch (e) {
-                    logger(`Invalid time range`);
+                } catch {
+                    validateLogger("Invalid time range");
                     return false;
                 }
             },

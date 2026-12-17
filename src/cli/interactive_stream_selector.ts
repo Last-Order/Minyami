@@ -51,24 +51,25 @@ export async function selectStreamInteractively(
 
     const skipSubtitlesReason = options?.skipSubtitlesReason;
     const videoChoices = createVideoChoices(catalog);
+
+    // Resolve unambiguous cases before requiring an interactive TTY.
+    let singleChoice: { option: StreamOption; selection: TrackSelection } | undefined;
     if (videoChoices.length === 0 && catalog.options.length === 1) {
-        const option = catalog.options[0];
-        if (!getSubtitleTracks(option).length) {
-            return defaultSelection;
-        }
-        if (skipSubtitlesReason) {
-            logger.warning(`Skipping subtitle selection because ${skipSubtitlesReason}.`);
-            return defaultSelection;
-        }
+        singleChoice = { option: catalog.options[0], selection: defaultSelection };
+    } else if (
+        videoChoices.length === 1 &&
+        !videoChoices[0].value.option.tracks.some((track) => track.type === "audio")
+    ) {
+        singleChoice = { option: videoChoices[0].value.option, selection: [videoChoices[0].value.track] };
     }
-    if (videoChoices.length === 1 && !createAudioChoices(videoChoices[0].value.option).length) {
-        const option = videoChoices[0].value.option;
-        if (!getSubtitleTracks(option).length) {
-            return [videoChoices[0].value.track];
+    if (singleChoice) {
+        const hasSubtitles = singleChoice.option.tracks.some((track) => track.type === "subtitle");
+        if (!hasSubtitles) {
+            return singleChoice.selection;
         }
         if (skipSubtitlesReason) {
             logger.warning(`Skipping subtitle selection because ${skipSubtitlesReason}.`);
-            return [videoChoices[0].value.track];
+            return singleChoice.selection;
         }
     }
 
@@ -78,15 +79,35 @@ export async function selectStreamInteractively(
     }
 
     if (videoChoices.length === 0) {
-        const option = catalog.options.length === 1 ? catalog.options[0] : await selectAudioOnlyOption(catalog);
+        let option: StreamOption | undefined = catalog.options[0];
+        if (catalog.options.length > 1) {
+            const response = await prompts({
+                type: "select",
+                name: "option",
+                message: "Select an audio track",
+                choices: createStreamOptionChoices(catalog),
+                initial: 0,
+            });
+            option = response.option as StreamOption | undefined;
+        }
         if (!option) {
             return undefined;
         }
-        const tracks = option.tracks.filter((track) => track.type !== "subtitle");
-        return selectSubtitles(option, tracks, skipSubtitlesReason);
+        const nonSubtitleTracks = option.tracks.filter((track) => track.type !== "subtitle");
+        return selectSubtitles(option, nonSubtitleTracks, skipSubtitlesReason);
     }
 
-    const selectedVideo = await selectVideo(videoChoices);
+    let selectedVideo: VideoChoiceValue | undefined = videoChoices[0].value;
+    if (videoChoices.length > 1) {
+        const response = await prompts({
+            type: "select",
+            name: "video",
+            message: "Select a video track",
+            choices: videoChoices,
+            initial: 0,
+        });
+        selectedVideo = response.video as VideoChoiceValue | undefined;
+    }
     if (!selectedVideo) {
         return undefined;
     }
@@ -96,31 +117,23 @@ export async function selectStreamInteractively(
         return selectSubtitles(selectedVideo.option, [selectedVideo.track], skipSubtitlesReason);
     }
 
-    const response = await prompts({
+    // Derived from the selected option so audio selection cannot cross a manifest compatibility boundary.
+    const audioResponse = await prompts({
         type: "multiselect",
         name: "audio",
         message: "Select audio tracks",
         choices: audioChoices,
     });
-    const selectedAudios = response.audio as readonly AudioTrack[] | undefined;
+    const selectedAudios = audioResponse.audio as readonly AudioTrack[] | undefined;
     if (selectedAudios === undefined) {
         return undefined;
     }
 
-    // The second prompt is derived from the selected option so it cannot cross a manifest compatibility boundary.
     const selectedAudioSet = new Set(selectedAudios);
-    return selectSubtitles(
-        selectedVideo.option,
-        [
-            selectedVideo.track,
-            ...audioChoices.filter((choice) => selectedAudioSet.has(choice.value)).map((choice) => choice.value),
-        ],
-        skipSubtitlesReason,
-    );
-}
-
-function getSubtitleTracks(option: StreamOption): readonly SubtitleTrack[] {
-    return option.tracks.filter((track): track is SubtitleTrack => track.type === "subtitle");
+    const orderedAudios = audioChoices
+        .filter((choice) => selectedAudioSet.has(choice.value))
+        .map((choice) => choice.value);
+    return selectSubtitles(selectedVideo.option, [selectedVideo.track, ...orderedAudios], skipSubtitlesReason);
 }
 
 async function selectSubtitles(
@@ -128,14 +141,15 @@ async function selectSubtitles(
     tracks: readonly MediaTrack[],
     skipSubtitlesReason?: string,
 ): Promise<TrackSelection | undefined> {
-    const subtitles = getSubtitleTracks(option);
-    if (!subtitles.length) {
-        return optionSelection(tracks);
+    const subtitles = option.tracks.filter((track): track is SubtitleTrack => track.type === "subtitle");
+    if (subtitles.length === 0) {
+        return toTrackSelection(tracks);
     }
     if (skipSubtitlesReason) {
         logger.warning(`Skipping subtitle selection because ${skipSubtitlesReason}.`);
-        return optionSelection(tracks);
+        return toTrackSelection(tracks);
     }
+
     const response = await prompts({
         type: "multiselect",
         name: "subtitles",
@@ -147,49 +161,17 @@ async function selectSubtitles(
         })),
     });
     const selected = response.subtitles as readonly SubtitleTrack[] | undefined;
-    return selected
-        ? optionSelection([...tracks, ...subtitles.filter((track) => selected.includes(track))])
-        : undefined;
-}
-
-function formatSubtitleTrack(track: SubtitleTrack): string {
-    const label = track.name || track.language || track.id;
-    const primary = track.language && track.language !== label ? `${label} (${track.language})` : label;
-    return [primary, track.role, track.isDefault ? "Default" : undefined, track.isForced ? "Forced" : undefined]
-        .filter(Boolean)
-        .join(TRACK_DETAIL_SEPARATOR);
-}
-
-function optionSelection(tracks: readonly MediaTrack[]): TrackSelection | undefined {
-    const [first, ...rest] = tracks;
-    return first ? [first, ...rest] : undefined;
-}
-
-async function selectVideo(choices: readonly VideoChoice[]): Promise<VideoChoiceValue | undefined> {
-    if (choices.length === 1) {
-        return choices[0].value;
+    if (selected === undefined) {
+        return undefined;
     }
 
-    const response = await prompts({
-        type: "select",
-        name: "video",
-        message: "Select a video track",
-        choices: [...choices],
-        initial: 0,
-    });
-    return response.video as VideoChoiceValue | undefined;
+    const selectedSet = new Set(selected);
+    return toTrackSelection([...tracks, ...subtitles.filter((track) => selectedSet.has(track))]);
 }
 
-async function selectAudioOnlyOption(catalog: StreamCatalog): Promise<StreamOption | undefined> {
-    const choices = createStreamOptionChoices(catalog);
-    const response = await prompts({
-        type: "select",
-        name: "option",
-        message: "Select an audio track",
-        choices,
-        initial: 0,
-    });
-    return response.option as StreamOption | undefined;
+function toTrackSelection(tracks: readonly MediaTrack[]): TrackSelection | undefined {
+    const [first, ...rest] = tracks;
+    return first ? [first, ...rest] : undefined;
 }
 
 function createVideoChoices(catalog: StreamCatalog): VideoChoice[] {
@@ -200,10 +182,13 @@ function createVideoChoices(catalog: StreamCatalog): VideoChoice[] {
                 .map((track) => ({ option, track })),
         )
         .sort((a, b) => effectiveBandwidth(b.option) - effectiveBandwidth(a.option))
-        .map((value) => ({
-            title: formatVideoChoice(value),
-            value,
-        }));
+        .map((value) => {
+            const details = [`video: ${formatVideoTrack(value.track)}`];
+            if (value.option.bandwidth !== undefined) {
+                details.push(`${(value.option.bandwidth / 1_000_000).toFixed(2)} Mbps`);
+            }
+            return { title: details.join(TRACK_DETAIL_SEPARATOR), value };
+        });
 }
 
 function createAudioChoices(option: StreamOption): AudioChoice[] {
@@ -218,14 +203,6 @@ function createAudioChoices(option: StreamOption): AudioChoice[] {
     }));
 }
 
-function formatVideoChoice(choice: VideoChoiceValue): string {
-    const details = [`video: ${formatVideoTrack(choice.track)}`];
-    if (choice.option.bandwidth !== undefined) {
-        details.push(formatBandwidth(choice.option.bandwidth));
-    }
-    return details.join(TRACK_DETAIL_SEPARATOR);
-}
-
 function createStreamOptionChoices(catalog: StreamCatalog): StreamOptionChoice[] {
     return [...catalog.options]
         .sort((a, b) => effectiveBandwidth(b) - effectiveBandwidth(a))
@@ -233,6 +210,13 @@ function createStreamOptionChoices(catalog: StreamCatalog): StreamOptionChoice[]
             title: formatStreamOption(option),
             value: option,
         }));
+}
+
+function effectiveBandwidth(option: StreamOption): number {
+    if (option.bandwidth !== undefined) {
+        return option.bandwidth;
+    }
+    return option.tracks.reduce((total, track: MediaTrack) => total + (track.bandwidth ?? 0), 0);
 }
 
 function formatStreamOption(option: StreamOption): string {
@@ -247,18 +231,17 @@ function formatStreamOption(option: StreamOption): string {
         details.push(`audio: ${audios.map(formatAudioTrack).join(", ")}`);
     }
     if (option.bandwidth !== undefined) {
-        details.push(formatBandwidth(option.bandwidth));
+        details.push(`${(option.bandwidth / 1_000_000).toFixed(2)} Mbps`);
     }
     return details.join(" | ");
 }
 
 function formatVideoTrack(track: VideoTrack): string {
-    const details: string[] = [];
-    details.push(
+    const resolutionOrName =
         track.width !== undefined && track.height !== undefined
             ? `${track.width}x${track.height}`
-            : track.name || track.id,
-    );
+            : track.name || track.id;
+    const details = [resolutionOrName];
     if (track.frameRate !== undefined) {
         details.push(`${track.frameRate} fps`);
     }
@@ -283,13 +266,10 @@ function formatAudioTrack(track: AudioTrack): string {
     return details.join(TRACK_DETAIL_SEPARATOR);
 }
 
-function effectiveBandwidth(option: StreamOption): number {
-    if (option.bandwidth !== undefined) {
-        return option.bandwidth;
-    }
-    return option.tracks.reduce((total, track: MediaTrack) => total + (track.bandwidth ?? 0), 0);
-}
-
-function formatBandwidth(bandwidth: number): string {
-    return `${(bandwidth / 1_000_000).toFixed(2)} Mbps`;
+function formatSubtitleTrack(track: SubtitleTrack): string {
+    const label = track.name || track.language || track.id;
+    const primary = track.language && track.language !== label ? `${label} (${track.language})` : label;
+    return [primary, track.role, track.isDefault ? "Default" : undefined, track.isForced ? "Forced" : undefined]
+        .filter(Boolean)
+        .join(TRACK_DETAIL_SEPARATOR);
 }

@@ -29,13 +29,17 @@ export function createCliDownloadConfiguration(
     options: CliOptions,
     context: CliDownloadConfigurationContext = {},
 ): CliDownloadConfiguration {
-    const skipSubtitlesReasons = [
-        options.slice ? "--slice is enabled" : undefined,
-        options.noMerge ? "--no-merge is enabled" : undefined,
-    ].filter((reason): reason is string => Boolean(reason));
-    const skipSubtitlesReason = skipSubtitlesReasons.length ? skipSubtitlesReasons.join(" and ") : undefined;
+    const skipSubtitlesReasons: string[] = [];
+    if (options.slice) {
+        skipSubtitlesReasons.push("--slice is enabled");
+    }
+    if (options.noMerge) {
+        skipSubtitlesReasons.push("--no-merge is enabled");
+    }
+    const skipSubtitlesReason = skipSubtitlesReasons.length > 0 ? skipSubtitlesReasons.join(" and ") : undefined;
+
     return {
-        live: !!options.live,
+        live: Boolean(options.live),
         slice: options.slice,
         downloader: {
             threads: options.threads,
@@ -47,9 +51,9 @@ export function createCliDownloadConfiguration(
             sourceRequestAttempts: options.retries,
             taskAttempts: options.retries,
             proxy: options.proxy ?? context.defaultProxy,
-            noMerge: !!options.noMerge,
-            keepTemporaryFiles: !!options.keep,
-            keepEncryptedChunks: !!options.keepEncryptedChunks,
+            noMerge: Boolean(options.noMerge),
+            keepTemporaryFiles: Boolean(options.keep),
+            keepEncryptedChunks: Boolean(options.keepEncryptedChunks),
             explicitKeys: options.key ? parseExplicitKeyArguments(options.key) : undefined,
             streamSelector: skipSubtitlesReason
                 ? (catalog) => selectStreamInteractively(catalog, { skipSubtitlesReason })
