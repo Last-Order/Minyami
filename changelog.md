@@ -13,7 +13,7 @@
 -   Unify external subprocess execution (`ffmpeg`, `mkvmerge`, `mp4decrypt`, and Windows registry proxy discovery) behind
     a shared runner with `windowsHide: true`, `AbortSignal` cancellation, timeout enforcement with graceful-to-forced
     termination, and a consistent bounded diagnostic capture strategy.
--   Extend `Muxer.isAvailable` and `MuxRequest` with cancellation/timeout options, remove internal `ExecutableRunner`
+-   Extend `Muxer.isAvailable` and `MuxRequest` with `AbortSignal` cancellation, remove internal `ExecutableRunner`
     from public exports and built-in muxer constructors (`new FFmpegMuxer(format?)`, `new MkvmergeMuxer()`), and allow
     `controller.abort()` to cancel muxer availability probes and active muxing during finalization while preserving
     recoverable track files.

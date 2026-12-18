@@ -1,17 +1,14 @@
 import { ChildProcess, spawn } from "child_process";
 import { getOptionalAbortSignal } from "./abort";
 
-export const DEFAULT_MAX_DIAGNOSTIC_BYTES = 1024 * 1024;
-export const DEFAULT_KILL_GRACE_MS = 3000;
+const MAX_DIAGNOSTIC_BYTES = 1024 * 1024;
+const KILL_GRACE_MS = 3000;
 
 export interface ProcessRunOptions {
     readonly signal?: AbortSignal;
     readonly timeoutMs?: number;
     readonly captureStdout?: boolean;
     readonly captureStderr?: boolean;
-    readonly maxDiagnosticBytes?: number;
-    readonly killGraceMs?: number;
-    readonly onStdoutChunk?: (chunk: Buffer) => void;
     readonly onStderrChunk?: (chunk: Buffer) => void;
 }
 
@@ -20,8 +17,6 @@ export interface ProcessRunResult {
     readonly signal: NodeJS.Signals | null;
     readonly stdout: string;
     readonly stderr: string;
-    readonly stdoutTruncated: boolean;
-    readonly stderrTruncated: boolean;
 }
 
 export class ProcessAbortError extends Error {
@@ -45,19 +40,11 @@ export class ProcessTimeoutError extends Error {
     }
 }
 
-interface CapturedDiagnostic {
-    readonly text: string;
-    readonly truncated: boolean;
-}
-
-const EMPTY_DIAGNOSTIC: CapturedDiagnostic = { text: "", truncated: false };
-
 function captureDiagnosticStream(
     stream: NodeJS.ReadableStream,
-    maxBytes: number,
     capture: boolean,
     onChunk?: (chunk: Buffer) => void,
-): () => CapturedDiagnostic {
+): () => string {
     const chunks: Buffer[] = [];
     let retainedBytes = 0;
     let truncated = false;
@@ -67,7 +54,7 @@ function captureDiagnosticStream(
         if (!capture) {
             return;
         }
-        const remaining = maxBytes - retainedBytes;
+        const remaining = MAX_DIAGNOSTIC_BYTES - retainedBytes;
         if (data.length > remaining) {
             truncated = true;
         }
@@ -80,15 +67,13 @@ function captureDiagnosticStream(
     });
     return () => {
         if (!capture) {
-            return EMPTY_DIAGNOSTIC;
+            return "";
         }
         const raw = Buffer.concat(chunks).toString("utf8").trim();
-        const text = truncated
-            ? raw
-                ? `${raw}\n[diagnostic output truncated]`
-                : "[diagnostic output truncated]"
-            : raw;
-        return { text, truncated };
+        if (!truncated) {
+            return raw;
+        }
+        return raw ? `${raw}\n[diagnostic output truncated]` : "[diagnostic output truncated]";
     };
 }
 
@@ -97,18 +82,6 @@ function safeKill(child: ChildProcess, signal: NodeJS.Signals): void {
         child.kill(signal);
     } catch {
         // The child may have already exited between checking its status and signalling it.
-    }
-}
-
-function validateNonNegativeFinite(name: string, value: number): void {
-    if (!Number.isFinite(value) || value < 0) {
-        throw new RangeError(`${name} must be a non-negative finite number.`);
-    }
-}
-
-function validatePositiveFinite(name: string, value: number): void {
-    if (!Number.isFinite(value) || value <= 0) {
-        throw new RangeError(`${name} must be a positive finite number.`);
     }
 }
 
@@ -121,44 +94,28 @@ export function runProcess(
     arguments_: readonly string[],
     options: ProcessRunOptions = {},
 ): Promise<ProcessRunResult> {
-    const {
-        timeoutMs,
-        captureStdout = false,
-        captureStderr = false,
-        maxDiagnosticBytes = DEFAULT_MAX_DIAGNOSTIC_BYTES,
-        killGraceMs = DEFAULT_KILL_GRACE_MS,
-        onStdoutChunk,
-        onStderrChunk,
-    } = options;
+    const { timeoutMs, captureStdout = false, captureStderr = false, onStderrChunk } = options;
     const signal = options.signal ?? getOptionalAbortSignal();
 
-    if (timeoutMs !== undefined) {
-        validatePositiveFinite("timeoutMs", timeoutMs);
+    if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs <= 0)) {
+        throw new RangeError("timeoutMs must be a positive finite number.");
     }
-    validateNonNegativeFinite("maxDiagnosticBytes", maxDiagnosticBytes);
-    validateNonNegativeFinite("killGraceMs", killGraceMs);
 
     if (signal?.aborted) {
         return Promise.reject(new ProcessAbortError(command, { cause: signal.reason }));
     }
 
-    const pipeStdout = captureStdout || onStdoutChunk !== undefined;
     const pipeStderr = captureStderr || onStderrChunk !== undefined;
 
     return new Promise<ProcessRunResult>((resolve, reject) => {
         const child = spawn(command, [...arguments_], {
-            stdio: ["ignore", pipeStdout ? "pipe" : "ignore", pipeStderr ? "pipe" : "ignore"],
+            stdio: ["ignore", captureStdout ? "pipe" : "ignore", pipeStderr ? "pipe" : "ignore"],
             windowsHide: true,
         });
 
-        const readStdout =
-            pipeStdout && child.stdout
-                ? captureDiagnosticStream(child.stdout, maxDiagnosticBytes, captureStdout, onStdoutChunk)
-                : () => EMPTY_DIAGNOSTIC;
+        const readStdout = captureStdout && child.stdout ? captureDiagnosticStream(child.stdout, true) : () => "";
         const readStderr =
-            pipeStderr && child.stderr
-                ? captureDiagnosticStream(child.stderr, maxDiagnosticBytes, captureStderr, onStderrChunk)
-                : () => EMPTY_DIAGNOSTIC;
+            pipeStderr && child.stderr ? captureDiagnosticStream(child.stderr, captureStderr, onStderrChunk) : () => "";
 
         let settled = false;
         let termination: "abort" | "timeout" | undefined;
@@ -198,7 +155,7 @@ export function runProcess(
                 safeKill(child, "SIGTERM");
                 killGraceTimer = setTimeout(() => {
                     safeKill(child, "SIGKILL");
-                }, killGraceMs);
+                }, KILL_GRACE_MS);
                 killGraceTimer.unref?.();
             }
         };
@@ -236,9 +193,7 @@ export function runProcess(
                     return;
                 }
                 if (termination === "timeout") {
-                    const stdout = readStdout();
-                    const stderr = readStderr();
-                    const detail = [stderr.text, stdout.text].filter(Boolean).join("\n");
+                    const detail = [readStderr(), readStdout()].filter(Boolean).join("\n");
                     reject(new ProcessTimeoutError(command, timeoutMs!, detail));
                     return;
                 }
@@ -256,17 +211,15 @@ export function runProcess(
                     return;
                 }
                 if (termination === "timeout") {
-                    const detail = [stderr.text, stdout.text].filter(Boolean).join("\n");
+                    const detail = [stderr, stdout].filter(Boolean).join("\n");
                     reject(new ProcessTimeoutError(command, timeoutMs!, detail));
                     return;
                 }
                 resolve({
                     exitCode,
                     signal: exitSignal,
-                    stdout: stdout.text,
-                    stderr: stderr.text,
-                    stdoutTruncated: stdout.truncated,
-                    stderrTruncated: stderr.truncated,
+                    stdout,
+                    stderr,
                 });
             });
         });

@@ -411,7 +411,7 @@ function clearStreamType(streamType: number): number | undefined {
     }
 }
 
-export function mpegCrc32(data: Uint8Array): number {
+function mpegCrc32(data: Uint8Array): number {
     // H.222.0 Annex A: CRC_32 starts with all ones, consumes each byte MSB-first, uses generator
     // x^32+x^26+x^23+x^22+x^16+x^12+x^11+x^10+x^8+x^7+x^5+x^4+x^2+x+1 (0x04c11db7), and has no final XOR.
     // https://www.itu.int/rec/T-REC-H.222.0/en

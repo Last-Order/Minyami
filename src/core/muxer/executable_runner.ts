@@ -1,17 +1,7 @@
 import { getOptionalAbortSignal } from "@/utils/abort";
 import { ProcessAbortError, runProcess } from "@/utils/process";
 
-const DEFAULT_AVAILABILITY_TIMEOUT_MS = 10_000;
-
-export interface ExecutableRunOptions {
-    readonly signal?: AbortSignal;
-    readonly timeoutMs?: number;
-}
-
-export interface ExecutableRunner {
-    isAvailable(command: string, versionArguments: readonly string[], options?: ExecutableRunOptions): Promise<boolean>;
-    run(command: string, arguments_: readonly string[], options?: ExecutableRunOptions): Promise<void>;
-}
+const AVAILABILITY_TIMEOUT_MS = 10_000;
 
 /** Retains process status so each tool adapter can interpret its own exit-code conventions. */
 export class ExecutableExitError extends Error {
@@ -27,40 +17,42 @@ export class ExecutableExitError extends Error {
     }
 }
 
-/** Executes binaries directly so media paths are never interpreted by a shell. */
-export class SystemExecutableRunner implements ExecutableRunner {
-    async isAvailable(
-        command: string,
-        versionArguments: readonly string[],
-        options?: ExecutableRunOptions,
-    ): Promise<boolean> {
-        const signal = options?.signal ?? getOptionalAbortSignal();
-        try {
-            const result = await runProcess(command, versionArguments, {
-                signal,
-                timeoutMs: options?.timeoutMs ?? DEFAULT_AVAILABILITY_TIMEOUT_MS,
-            });
-            return result.exitCode === 0;
-        } catch (error) {
-            if (signal?.aborted || error instanceof ProcessAbortError) {
-                throw error;
-            }
-            return false;
-        }
-    }
-
-    async run(command: string, arguments_: readonly string[], options?: ExecutableRunOptions): Promise<void> {
-        const result = await runProcess(command, arguments_, {
-            // mkvmerge writes warnings to stdout; retain both channels with a bounded diagnostic cap.
-            captureStdout: true,
-            captureStderr: true,
-            signal: options?.signal,
-            timeoutMs: options?.timeoutMs,
+/** Probes an external binary directly so paths are never interpreted by a shell. */
+export async function isExecutableAvailable(
+    command: string,
+    versionArguments: readonly string[],
+    signal?: AbortSignal,
+): Promise<boolean> {
+    const effectiveSignal = signal ?? getOptionalAbortSignal();
+    try {
+        const result = await runProcess(command, versionArguments, {
+            signal: effectiveSignal,
+            timeoutMs: AVAILABILITY_TIMEOUT_MS,
         });
-        if (result.exitCode === 0) {
-            return;
+        return result.exitCode === 0;
+    } catch (error) {
+        if (effectiveSignal?.aborted || error instanceof ProcessAbortError) {
+            throw error;
         }
-        const detail = [result.stderr, result.stdout].filter(Boolean).join("\n");
-        throw new ExecutableExitError(command, result.exitCode, detail);
+        return false;
     }
+}
+
+/** Executes an external binary directly so media paths are never interpreted by a shell. */
+export async function runExecutable(
+    command: string,
+    arguments_: readonly string[],
+    signal?: AbortSignal,
+): Promise<void> {
+    const result = await runProcess(command, arguments_, {
+        // mkvmerge writes warnings to stdout; retain both channels with a bounded diagnostic cap.
+        captureStdout: true,
+        captureStderr: true,
+        signal,
+    });
+    if (result.exitCode === 0) {
+        return;
+    }
+    const detail = [result.stderr, result.stdout].filter(Boolean).join("\n");
+    throw new ExecutableExitError(command, result.exitCode, detail);
 }

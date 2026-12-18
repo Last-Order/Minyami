@@ -1,15 +1,11 @@
 import * as fs from "fs";
 import * as path from "path";
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { IsoBmffSampleAesHandler } from "@/core/download/encryption/sample_aes/iso_bmff/handler";
-import {
-    Mp4DecryptRunner,
-    Mp4DecryptRunResult,
-    SystemMp4DecryptRunner,
-} from "@/core/download/encryption/sample_aes/iso_bmff/runner";
+import { runMp4Decrypt } from "@/core/download/encryption/sample_aes/iso_bmff/runner";
 import { FatalDecryptionError } from "@/core/download/encryption/types";
 import { runWithAbortSignal } from "@/utils/abort";
-import { ProcessAbortError } from "@/utils/process";
+import { ProcessAbortError, runProcess } from "@/utils/process";
 import { withTempDirectory } from "../../../helpers/filesystem";
 import {
     createClearInitialization,
@@ -17,30 +13,18 @@ import {
     createProtectedInitialization,
 } from "../../../helpers/isobmff";
 
-class CopyingRunner implements Mp4DecryptRunner {
-    readonly calls: readonly string[][] = [];
-    fragmentsInfo?: Buffer;
+vi.mock("@/utils/process", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/utils/process")>();
+    return {
+        ...actual,
+        runProcess: vi.fn(actual.runProcess),
+    };
+});
 
-    constructor(
-        private readonly clearInitialization: Buffer,
-        private readonly failure?: Error,
-    ) {}
-
-    async run(arguments_: readonly string[]): Promise<Mp4DecryptRunResult> {
-        (this.calls as string[][]).push([...arguments_]);
-        if (this.failure) {
-            throw this.failure;
-        }
-        const inputPath = arguments_[arguments_.length - 2];
-        const outputPath = arguments_[arguments_.length - 1];
-        const fragmentsInfoIndex = arguments_.indexOf("--fragments-info");
-        if (fragmentsInfoIndex >= 0) {
-            this.fragmentsInfo = fs.readFileSync(arguments_[fragmentsInfoIndex + 1]);
-        }
-        fs.writeFileSync(outputPath, fragmentsInfoIndex >= 0 ? fs.readFileSync(inputPath) : this.clearInitialization);
-        return { stderr: "" };
-    }
-}
+beforeEach(async () => {
+    const actual = await vi.importActual<typeof import("@/utils/process")>("@/utils/process");
+    vi.mocked(runProcess).mockReset().mockImplementation(actual.runProcess);
+});
 
 const key = "11".repeat(16);
 const initializationEncryption = {
@@ -56,10 +40,25 @@ describe("IsoBmffSampleAesHandler", () => {
             const clearInitialization = path.join(directory, "clear-init.mp4");
             const encryptedFragment = path.join(directory, "encrypted.m4s");
             const clearFragment = path.join(directory, "clear.m4s");
+            const clearInitBytes = createClearInitialization();
             fs.writeFileSync(encryptedInitialization, createProtectedInitialization());
             fs.writeFileSync(encryptedFragment, createMediaFragment("fragment"));
-            const runner = new CopyingRunner(createClearInitialization());
-            const handler = new IsoBmffSampleAesHandler(runner);
+            const calls: string[][] = [];
+            let fragmentsInfo: Buffer | undefined;
+            vi.mocked(runProcess).mockImplementation(async (command, arguments_) => {
+                expect(command).toBe("mp4decrypt");
+                calls.push([...arguments_]);
+                const inputPath = arguments_[arguments_.length - 2];
+                const outputPath = arguments_[arguments_.length - 1];
+                const fragmentsInfoIndex = arguments_.indexOf("--fragments-info");
+                if (fragmentsInfoIndex >= 0) {
+                    fragmentsInfo = fs.readFileSync(arguments_[fragmentsInfoIndex + 1]);
+                }
+                fs.writeFileSync(outputPath, fragmentsInfoIndex >= 0 ? fs.readFileSync(inputPath) : clearInitBytes);
+                return { exitCode: 0, signal: null, stdout: "", stderr: "" };
+            });
+
+            const handler = new IsoBmffSampleAesHandler();
             const signal = new AbortController().signal;
             const keys = new Map([["fixture:key", key]]);
             const protectedInitialization = createProtectedInitialization();
@@ -87,10 +86,10 @@ describe("IsoBmffSampleAesHandler", () => {
                 }),
             );
 
-            expect(runner.calls[0].slice(0, 2)).toEqual(["--key", `1:${key}`]);
-            expect(runner.calls[1]).toContain("--fragments-info");
-            expect(runner.fragmentsInfo).toEqual(protectedInitialization);
-            expect(fs.readFileSync(clearInitialization)).toEqual(createClearInitialization());
+            expect(calls[0].slice(0, 2)).toEqual(["--key", `1:${key}`]);
+            expect(calls[1]).toContain("--fragments-info");
+            expect(fragmentsInfo).toEqual(protectedInitialization);
+            expect(fs.readFileSync(clearInitialization)).toEqual(clearInitBytes);
             expect(fs.readFileSync(clearFragment)).toEqual(createMediaFragment("fragment"));
         });
     });
@@ -100,9 +99,8 @@ describe("IsoBmffSampleAesHandler", () => {
             const inputPath = path.join(directory, "encrypted-init.mp4");
             const outputPath = path.join(directory, "clear-init.mp4");
             fs.writeFileSync(inputPath, createProtectedInitialization());
-            const handler = new IsoBmffSampleAesHandler(
-                new CopyingRunner(createClearInitialization(), new Error("ERROR: fixture failure")),
-            );
+            vi.mocked(runProcess).mockRejectedValueOnce(new Error("ERROR: fixture failure"));
+            const handler = new IsoBmffSampleAesHandler();
 
             await expect(
                 runWithAbortSignal(new AbortController().signal, () =>
@@ -120,30 +118,36 @@ describe("IsoBmffSampleAesHandler", () => {
     });
 });
 
-describe("SystemMp4DecryptRunner", () => {
-    test("rejects Bento4 ERROR lines even on exit code 0 and after diagnostic truncation", async () => {
-        const runner = new SystemMp4DecryptRunner(process.execPath);
-
-        await expect(runner.run(["-e", "process.stderr.write('WARNING: benign\\n');"])).resolves.toEqual({
-            stderr: "WARNING: benign",
+describe("runMp4Decrypt", () => {
+    async function redirectToNode(): Promise<void> {
+        const actual = await vi.importActual<typeof import("@/utils/process")>("@/utils/process");
+        vi.mocked(runProcess).mockImplementation((command, arguments_, options) => {
+            expect(command).toBe("mp4decrypt");
+            return actual.runProcess(process.execPath, arguments_, options);
         });
+    }
 
-        await expect(runner.run(["-e", "process.stderr.write('WARNING: ok\\nERROR: bad key\\n');"])).rejects.toThrow(
+    test("rejects Bento4 ERROR lines even on exit code 0 and after diagnostic truncation", async () => {
+        await redirectToNode();
+
+        await expect(runMp4Decrypt(["-e", "process.stderr.write('WARNING: benign\\n');"])).resolves.toBeUndefined();
+
+        await expect(runMp4Decrypt(["-e", "process.stderr.write('WARNING: ok\\nERROR: bad key\\n');"])).rejects.toThrow(
             "ERROR: bad key",
         );
 
         await expect(
-            runner.run(["-e", "process.stderr.write('W'.repeat(1024 * 1024 + 128) + '\\nERROR: late failure\\n');"]),
+            runMp4Decrypt(["-e", "process.stderr.write('W'.repeat(1024 * 1024 + 128) + '\\nERROR: late failure\\n');"]),
         ).rejects.toThrow("[diagnostic output truncated]");
     });
 
     test("supports ALS AbortSignal cancellation", async () => {
-        const runner = new SystemMp4DecryptRunner(process.execPath);
+        await redirectToNode();
         const controller = new AbortController();
         setTimeout(() => controller.abort(), 80);
 
         await expect(
-            runWithAbortSignal(controller.signal, () => runner.run(["-e", "setInterval(() => {}, 1000);"])),
+            runWithAbortSignal(controller.signal, () => runMp4Decrypt(["-e", "setInterval(() => {}, 1000);"])),
         ).rejects.toBeInstanceOf(ProcessAbortError);
     });
 });

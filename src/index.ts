@@ -2,7 +2,6 @@
 import * as fs from "fs";
 import { Erii as EriiApp } from "erii";
 import { normalizeCliArguments } from "./cli/arguments";
-import { runDownloadCommand } from "./cli/download_command";
 import { configureCli } from "./cli/program";
 import type { MinyamiCliSchema } from "./cli/schema";
 
@@ -16,6 +15,6 @@ Erii.setMetaInfo({
     name: "Minyami / A lovely video downloader",
 });
 
-configureCli(Erii, runDownloadCommand);
+configureCli(Erii);
 
 Erii.okite();

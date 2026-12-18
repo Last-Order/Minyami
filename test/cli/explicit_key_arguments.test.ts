@@ -1,18 +1,22 @@
 import { describe, expect, test } from "vitest";
-import { parseExplicitKeyArgument, parseExplicitKeyArguments } from "@/cli/explicit_key_arguments";
+import { parseExplicitKeyArguments } from "@/cli/explicit_key_arguments";
 
 describe("explicit key arguments", () => {
     test("parses a key without a KID", () => {
-        expect(parseExplicitKeyArgument("00112233445566778899aabbccddeeff")).toEqual({
-            key: "00112233445566778899aabbccddeeff",
-        });
+        expect(parseExplicitKeyArguments("00112233445566778899aabbccddeeff")).toEqual([
+            {
+                key: "00112233445566778899aabbccddeeff",
+            },
+        ]);
     });
 
     test("parses the compact KID and key format", () => {
-        expect(parseExplicitKeyArgument("asset-id:00112233445566778899aabbccddeeff")).toEqual({
-            kid: "asset-id",
-            key: "00112233445566778899aabbccddeeff",
-        });
+        expect(parseExplicitKeyArguments("asset-id:00112233445566778899aabbccddeeff")).toEqual([
+            {
+                kid: "asset-id",
+                key: "00112233445566778899aabbccddeeff",
+            },
+        ]);
     });
 
     test("parses repeated option values as separate keys", () => {

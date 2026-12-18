@@ -14,13 +14,7 @@ export interface CreateProxyAgentOptions {
     readonly allowNonPrefixSocksProxy?: boolean;
 }
 
-export interface ResolveDefaultProxyOptions {
-    readonly env?: NodeJS.ProcessEnv;
-    readonly platform?: NodeJS.Platform;
-    readonly readWindowsSettings?: () => Promise<ReadonlyMap<string, string>>;
-}
-
-export function parseWindowsInternetSettings(output: string): ReadonlyMap<string, string> {
+function parseWindowsInternetSettings(output: string): ReadonlyMap<string, string> {
     const values = new Map<string, string>();
     for (const rawLine of output.split(/\r?\n/)) {
         const match = REGISTRY_ITEM_PATTERN.exec(rawLine.trim());
@@ -98,26 +92,23 @@ export function createProxyAgent(proxy: string, options: CreateProxyAgentOptions
  * Resolves a default proxy URL from environment variables or Windows system settings.
  * Environment variables take precedence over Windows system settings; NO_PROXY disables both.
  */
-export async function resolveDefaultProxy(options: ResolveDefaultProxyOptions = {}): Promise<string | undefined> {
-    const env = options.env ?? process.env;
-    if (env.NO_PROXY) {
+export async function resolveDefaultProxy(): Promise<string | undefined> {
+    if (process.env.NO_PROXY) {
         return undefined;
     }
 
-    const envProxy = env.ALL_PROXY || env.HTTP_PROXY || env.HTTPS_PROXY;
+    const envProxy = process.env.ALL_PROXY || process.env.HTTP_PROXY || process.env.HTTPS_PROXY;
     if (envProxy) {
         // Normalize env proxy with HTTP default for bare host:port so downstream agent creation preserves env semantics.
         return normalizeProxySpec(envProxy, false).url;
     }
 
-    const platform = options.platform ?? process.platform;
-    if (platform !== "win32") {
+    if (process.platform !== "win32") {
         return undefined;
     }
 
     try {
-        const readSettings = options.readWindowsSettings ?? readWindowsInternetSettings;
-        const values = await readSettings();
+        const values = await readWindowsInternetSettings();
         const proxyServer = values.get("ProxyServer");
         const isProxyEnable = values.get("ProxyEnable") === "0x1";
         if (!isProxyEnable || !proxyServer) {

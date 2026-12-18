@@ -1,16 +1,13 @@
 import * as path from "path";
 import type { Erii } from "erii";
 import { timeStringToSeconds } from "@/utils/time";
-import type { CliOptions } from "./arguments";
+import { runDownloadCommand } from "./download_command";
 import type { MinyamiCliSchema } from "./schema";
 
 const INVALID_OUTPUT_FILENAME_CHARS = /[*:|?<>]/;
 
-/** Share the production command definitions with parser tests without starting a download. */
-export function configureCli(
-    Erii: Erii<MinyamiCliSchema>,
-    download: (sourcePath: string, options: CliOptions) => Promise<void>,
-): void {
+/** Registers CLI commands and option validators on the Erii parser instance. */
+export function configureCli(Erii: Erii<MinyamiCliSchema>): void {
     Erii.bind(
         {
             name: ["help", "h"],
@@ -52,7 +49,7 @@ export function configureCli(
                 ctx.showHelp();
                 return;
             }
-            await download(input.toString(), options);
+            await runDownloadCommand(input.toString(), options);
         },
     );
 

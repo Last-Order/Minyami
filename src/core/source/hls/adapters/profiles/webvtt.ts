@@ -202,7 +202,7 @@ function recordCue(cues: Map<string, CueInterval[]>, key: string, start: number,
 }
 
 /** A VOD track uses one media timeline. Its time origin stays shared with the audio and video mux inputs. */
-export function createWebVttOutputTransform(): DownloadOutputTransform {
+function createWebVttOutputTransform(): DownloadOutputTransform {
     let headerWritten = false;
     let previousCues = new Map<string, CueInterval[]>();
 

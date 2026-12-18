@@ -6,7 +6,9 @@ import { createArchiveDownloader } from "@/core/archive";
 import { createLiveDownloader } from "@/core/live";
 import { MATROSKA_CONTAINER, MP4_CONTAINER } from "@/core/media_container";
 import { Muxer } from "@/core/muxer";
-import { createWebVttOutputTransform } from "@/core/source/hls/adapters/profiles/webvtt";
+import { webVttHLSProfile } from "@/core/source/hls/adapters/profiles/webvtt";
+import { HLSPlaylistKind } from "@/core/source/hls/playlist/parser";
+import { DownloadOutputTransform, DownloadSourceHttpClient } from "@/core/source/types";
 import logger from "@/utils/log";
 import { withTempDirectory } from "../../../helpers/filesystem";
 import { close, listen } from "../../../helpers/http";
@@ -71,6 +73,23 @@ function createMockMkvMuxer(mux: Mock<Muxer["mux"]> = vi.fn<Muxer["mux"]>()): Mu
         isAvailable: async () => true,
         mux,
     };
+}
+
+async function createWebVttTransform(): Promise<DownloadOutputTransform> {
+    const unusedHttp = {} as DownloadSourceHttpClient;
+    const plan = await webVttHLSProfile.prepare({
+        playlist: {
+            kind: HLSPlaylistKind.Media,
+            segments: [],
+            keys: [],
+            hasEndList: true,
+            totalDuration: 0,
+            averageSegmentDuration: 0,
+        },
+        explicitKeys: [],
+        http: unusedHttp,
+    });
+    return plan.createOutputTransform!();
 }
 
 describe("HLS WebVTT subtitle downloads", () => {
@@ -145,8 +164,8 @@ describe("HLS WebVTT subtitle downloads", () => {
         });
     });
 
-    test("strips STYLE, REGION, and NOTE blocks including after an empty leading segment and leading blank lines", () => {
-        const transform = createWebVttOutputTransform();
+    test("strips STYLE, REGION, and NOTE blocks including after an empty leading segment and leading blank lines", async () => {
+        const transform = await createWebVttTransform();
         const header = Buffer.from(
             "WEBVTT\r\nX-TIMESTAMP-MAP=MPEGTS:900000,LOCAL:00:00:01.000\r\n\r\nSTYLE  \r\n::cue { color: yellow; }\r\n",
         );
@@ -294,8 +313,8 @@ describe("HLS WebVTT subtitle downloads", () => {
         }
     });
 
-    test("deduplicates crossing cues despite renumbered IDs and 1ms timestamp rounding, and handles tolerant WebVTT fields", () => {
-        const transform = createWebVttOutputTransform();
+    test("deduplicates crossing cues despite renumbered IDs and 1ms timestamp rounding, and handles tolerant WebVTT fields", async () => {
+        const transform = await createWebVttTransform();
         const first = Buffer.from(
             [
                 "WEBVTT",
@@ -334,9 +353,10 @@ describe("HLS WebVTT subtitle downloads", () => {
         expect(firstOutput).toContain("Crossing cue");
         expect(secondOutput).not.toContain("Crossing cue");
         expect(secondOutput).toContain("Next cue");
-        expect(() =>
-            createWebVttOutputTransform()(Buffer.from("WEBVTT\n\n00:00:05.000 --> 00:00:02.000\nInverted\n"), []),
-        ).toThrow("must not precede");
+        const invertedTransform = await createWebVttTransform();
+        expect(() => invertedTransform(Buffer.from("WEBVTT\n\n00:00:05.000 --> 00:00:02.000\nInverted\n"), [])).toThrow(
+            "must not precede",
+        );
     });
 
     test("orders non-subtitle tracks ahead of subtitles regardless of selector return order", async () => {

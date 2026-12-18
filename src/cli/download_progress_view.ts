@@ -20,7 +20,6 @@ export function renderDownloadProgress(
     live: boolean,
     columns: number,
     rows: number,
-    now = Date.now(),
 ): readonly string[] {
     // Reserve the trailing cell and cursor line to avoid implicit terminal wrapping or scrolling.
     const width = Math.max(1, columns - 1);
@@ -35,7 +34,7 @@ export function renderDownloadProgress(
     const inlineSummary = formatSummary(remainingHeaderWidth);
     const summary = inlineSummary.length <= remainingHeaderWidth ? inlineSummary : formatSummary(width);
 
-    const elapsedSeconds = snapshot.startedAt > 0 ? Math.max(0, (now - snapshot.startedAt) / 1000) : 0;
+    const elapsedSeconds = snapshot.startedAt > 0 ? Math.max(0, (Date.now() - snapshot.startedAt) / 1000) : 0;
     const canEstimateEta = !live && snapshot.status === "downloading" && completed > 0;
     const remainingSeconds = canEstimateEta ? (elapsedSeconds * Math.max(0, total - completed)) / completed : undefined;
     const eta = remainingSeconds !== undefined ? formatDuration(remainingSeconds) : UNKNOWN_ETA;

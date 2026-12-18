@@ -1,18 +1,14 @@
 import { describe, expect, test } from "vitest";
 import {
-    inspectIsoBmffInitialization,
+    readIsoBmffDecryptionTrackIds,
     validateClearIsoBmffFragment,
     validateClearIsoBmffInitialization,
 } from "@/core/isobmff";
 import { createClearInitialization, createMediaFragment, createProtectedInitialization } from "../helpers/isobmff";
 
 describe("ISO-BMFF inspection", () => {
-    test("finds protected cbcs tracks without parsing media samples", () => {
-        expect(inspectIsoBmffInitialization(createProtectedInitialization(7))).toEqual({
-            trackIds: [7],
-            protectedTrackIds: [7],
-            protectionSchemes: ["cbcs"],
-        });
+    test("finds protected track ids without parsing media samples", () => {
+        expect(readIsoBmffDecryptionTrackIds(createProtectedInitialization(7))).toEqual([7]);
     });
 
     test("accepts clear initialization and media-fragment structures", () => {
@@ -30,6 +26,6 @@ describe("ISO-BMFF inspection", () => {
         const malformed = Buffer.alloc(8);
         malformed.writeUInt32BE(32);
         malformed.write("ftyp", 4, 4, "latin1");
-        expect(() => inspectIsoBmffInitialization(malformed)).toThrow("Invalid ISO-BMFF ftyp box size");
+        expect(() => validateClearIsoBmffInitialization(malformed)).toThrow("Invalid ISO-BMFF ftyp box size");
     });
 });

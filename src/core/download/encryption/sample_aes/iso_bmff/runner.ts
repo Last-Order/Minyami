@@ -1,15 +1,8 @@
 import { StringDecoder } from "string_decoder";
 import { runProcess } from "@/utils/process";
 
+const MP4DECRYPT_COMMAND = "mp4decrypt";
 const ERROR_LINE_PREFIX = "ERROR:";
-
-export interface Mp4DecryptRunResult {
-    readonly stderr: string;
-}
-
-export interface Mp4DecryptRunner {
-    run(arguments_: readonly string[]): Promise<Mp4DecryptRunResult>;
-}
 
 /**
  * Scans stderr in O(1) memory so Bento4 `ERROR:` lines remain detectable even when
@@ -59,27 +52,22 @@ class ErrorLineDetector {
 }
 
 /** Runs Bento4 directly so paths and decryption keys are never interpreted by a shell. */
-export class SystemMp4DecryptRunner implements Mp4DecryptRunner {
-    constructor(private readonly command = "mp4decrypt") {}
-
-    async run(arguments_: readonly string[]): Promise<Mp4DecryptRunResult> {
-        const errorDetector = new ErrorLineDetector();
-        const result = await runProcess(this.command, arguments_, {
-            captureStderr: true,
-            onStderrChunk: (chunk) => errorDetector.push(chunk),
-        });
-        const detail = result.stderr;
-        if (result.exitCode !== 0) {
-            throw new Error(
-                `${this.command} exited with code ${result.exitCode === null ? "unknown" : result.exitCode}${
-                    detail ? `: ${detail}` : "."
-                }`,
-            );
-        }
-        // Bento4 1.6 may print a processing error and still return zero.
-        if (errorDetector.finish()) {
-            throw new Error(`${this.command} failed${detail ? `: ${detail}` : "."}`);
-        }
-        return { stderr: detail };
+export async function runMp4Decrypt(arguments_: readonly string[]): Promise<void> {
+    const errorDetector = new ErrorLineDetector();
+    const result = await runProcess(MP4DECRYPT_COMMAND, arguments_, {
+        captureStderr: true,
+        onStderrChunk: (chunk) => errorDetector.push(chunk),
+    });
+    const detail = result.stderr;
+    if (result.exitCode !== 0) {
+        throw new Error(
+            `${MP4DECRYPT_COMMAND} exited with code ${result.exitCode === null ? "unknown" : result.exitCode}${
+                detail ? `: ${detail}` : "."
+            }`,
+        );
+    }
+    // Bento4 1.6 may print a processing error and still return zero.
+    if (errorDetector.finish()) {
+        throw new Error(`${MP4DECRYPT_COMMAND} failed${detail ? `: ${detail}` : "."}`);
     }
 }

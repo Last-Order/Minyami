@@ -1,4 +1,4 @@
-export interface IsoBmffInitializationInfo {
+interface IsoBmffInitializationInfo {
     readonly trackIds: readonly number[];
     readonly protectedTrackIds: readonly number[];
     readonly protectionSchemes: readonly string[];
@@ -10,8 +10,8 @@ interface IsoBmffBox {
     readonly end: number;
 }
 
-/** Reads only the initialization metadata needed to select and verify mp4decrypt inputs. */
-export function inspectIsoBmffInitialization(data: Uint8Array): IsoBmffInitializationInfo {
+/** Reads only the initialization metadata needed to verify clear mp4decrypt output. */
+function inspectIsoBmffInitialization(data: Uint8Array): IsoBmffInitializationInfo {
     const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
     const topLevel = readBoxes(buffer, 0, buffer.length);
     if (!topLevel.some((box) => box.type === "ftyp")) {

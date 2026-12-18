@@ -1,7 +1,7 @@
 import { HLSExplicitKey } from "@/core/source/hls/types";
 
 /** Parses the compact value accepted by one --key occurrence. */
-export function parseExplicitKeyArgument(input: string): HLSExplicitKey {
+function parseExplicitKeyArgument(input: string): HLSExplicitKey {
     const separatorIndex = input.indexOf(":");
     if (separatorIndex === -1) {
         return { key: input };

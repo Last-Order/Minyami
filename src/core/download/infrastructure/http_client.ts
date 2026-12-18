@@ -24,8 +24,8 @@ export interface DownloadTransfer {
 }
 
 export class DownloadHttpClient {
-    readonly axios: AxiosInstance;
-    readonly agent: Agent | undefined;
+    private readonly axios: AxiosInstance;
+    private readonly agent: Agent | undefined;
     private readonly hasExplicitHostHeader: boolean;
 
     constructor(config: DownloadHttpClientConfig) {

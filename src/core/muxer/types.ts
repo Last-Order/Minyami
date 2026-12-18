@@ -12,7 +12,6 @@ export interface MuxRequest {
     /** The muxer must publish its completed container at this exact path. */
     readonly outputPath: string;
     readonly signal?: AbortSignal;
-    readonly timeoutMs?: number;
 }
 
 /** A container implementation independent from download protocols and lifecycle state. */

@@ -11,8 +11,6 @@ interface FileConcentratorParams {
     outputPath: string;
     /** Remove each temporary input only after all of its write callbacks succeed. */
     deleteAfterWritten?: boolean;
-    /** Concatenate across dropped indices instead of starting a new output run. */
-    ignoreBreakpoints?: boolean;
     createOutputTransform?: () => DownloadOutputTransform;
 }
 
@@ -82,7 +80,6 @@ class FileConcentrator {
 
     private readonly deleteAfterWritten: boolean;
 
-    private readonly ignoreBreakpoints: boolean;
     private readonly createOutputTransform?: () => DownloadOutputTransform;
     private transform?: DownloadOutputTransform;
 
@@ -123,18 +120,12 @@ class FileConcentrator {
     /** Caches finalization so repeated callers observe the same completion or failure. */
     private finalization?: Promise<void>;
 
-    constructor({
-        outputPath,
-        deleteAfterWritten = false,
-        ignoreBreakpoints = false,
-        createOutputTransform,
-    }: FileConcentratorParams) {
+    constructor({ outputPath, deleteAfterWritten = false, createOutputTransform }: FileConcentratorParams) {
         const parsedOutputPath = path.parse(outputPath);
         this.outputFilename = path.join(parsedOutputPath.dir, parsedOutputPath.name);
         this.outputFileExt = parsedOutputPath.ext;
         this.requestedOutputPath = outputPath;
         this.deleteAfterWritten = deleteAfterWritten;
-        this.ignoreBreakpoints = ignoreBreakpoints;
         this.createOutputTransform = createOutputTransform;
     }
 
@@ -223,7 +214,7 @@ class FileConcentrator {
             const index = this.nextIndex;
             if (outcome.kind === "dropped") {
                 // Initial gaps need no empty output; later gaps split the next successful run.
-                if (!this.ignoreBreakpoints && this.hasWrittenFile) {
+                if (this.hasWrittenFile) {
                     this.splitBeforeNextFile = true;
                 }
             } else {

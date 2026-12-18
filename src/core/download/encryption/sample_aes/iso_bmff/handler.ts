@@ -4,7 +4,7 @@ import { DecryptionRequest, EncryptionHandler, FatalDecryptionError } from "@/co
 import { validateClearIsoBmffFragment, validateClearIsoBmffInitialization } from "@/core/isobmff";
 import { DownloadEncryption, IsoBmffSampleAesEncryption } from "@/core/source/types";
 import { getAbortSignal } from "@/utils/abort";
-import { Mp4DecryptRunner, SystemMp4DecryptRunner } from "./runner";
+import { runMp4Decrypt } from "./runner";
 
 const AES_128_KEY = /^[0-9a-fA-F]{32}$/;
 const KEY_SELECTOR = /^(?:[1-9][0-9]*|[0-9a-fA-F]{32})$/;
@@ -12,8 +12,6 @@ const KEY_SELECTOR = /^(?:[1-9][0-9]*|[0-9a-fA-F]{32})$/;
 export class IsoBmffSampleAesHandler implements EncryptionHandler {
     readonly scheme = "iso-bmff-sample-aes" as const;
     private readonly fragmentsInfo = new Map<string, Buffer>();
-
-    constructor(private readonly runner: Mp4DecryptRunner = new SystemMp4DecryptRunner()) {}
 
     keyIds(encryption: DownloadEncryption): readonly string[] {
         this.requireDescriptor(encryption);
@@ -77,7 +75,7 @@ export class IsoBmffSampleAesHandler implements EncryptionHandler {
                     { flag: "wx" },
                 );
             }
-            await this.runner.run(arguments_);
+            await runMp4Decrypt(arguments_);
             const output = await fs.promises.readFile(temporaryOutputPath);
             if (output.length === 0) {
                 throw new Error("mp4decrypt created an empty output file.");

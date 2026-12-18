@@ -41,8 +41,8 @@ export class DownloadManifest {
     private nextTaskId = 0;
     private startedAtValue = 0;
 
-    start(startedAt = Date.now()): void {
-        this.startedAtValue = startedAt;
+    start(): void {
+        this.startedAtValue = Date.now();
     }
 
     registerTracks(metadata: readonly SourceTrack[]): void {

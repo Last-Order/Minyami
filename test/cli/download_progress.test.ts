@@ -257,7 +257,7 @@ describe("CLI progress display", () => {
 
 describe("progress view", () => {
     test("shows aggregate progress, Mbps, elapsed time, and an archive ETA", () => {
-        const view = renderDownloadProgress(createSnapshot(), false, 120, 24, 11_000);
+        const view = renderDownloadProgress(createSnapshot(), false, 120, 24);
         expect(view).toEqual([
             expect.stringMatching(/^Minyami \| Downloading \| Total .*50\.0% 5\/10 chunks$/),
             "Speed: 8.00 Mbps | Elapsed: 00:00:10 | ETA: 00:00:10 | Active: 2 | Queued: 3 | Successful: 4 | Dropped: 1",
@@ -265,7 +265,7 @@ describe("progress view", () => {
     });
 
     test("uses discovered counts for live streams without a percentage or a completion ETA", () => {
-        const view = renderDownloadProgress(createSnapshot(), true, 120, 24, 11_000);
+        const view = renderDownloadProgress(createSnapshot(), true, 120, 24);
         expect(view).toEqual([
             "Minyami | LIVE | Downloading | Chunks: 5 / 10 discovered",
             "Speed: 8.00 Mbps | Elapsed: 00:00:10 | ETA: -- | Active: 2 | Queued: 3 | Successful: 4 | Dropped: 1",
@@ -280,7 +280,7 @@ describe("progress view", () => {
         const merging = createSnapshot({ status: "merging" });
         expect(renderDownloadProgress(merging, false, 100, 24).join("\n")).toContain("Merging / muxing");
         expect(renderDownloadProgress(merging, false, 100, 24).join("\n")).toContain("ETA: --");
-        const short = renderDownloadProgress(createSnapshot(), false, 80, 3, 11_000);
+        const short = renderDownloadProgress(createSnapshot(), false, 80, 3);
         expect(short).toEqual([
             expect.stringMatching(/^Minyami \| Downloading \| Total .*50\.0% 5\/10 chunks$/),
             "Speed: 8.00 Mbps | Elapsed: 00:00:10 | ETA: 00:00:10 | Active: 2 | Queued: 3",
@@ -288,6 +288,7 @@ describe("progress view", () => {
     });
 
     test.each([40, 80, 120, 160])("packs all progress fields within a %i-column terminal", (columns) => {
+        vi.setSystemTime(15_000);
         const snapshot = createSnapshot({
             completedChunkCount: 113,
             successfulChunkCount: 113,
@@ -297,7 +298,7 @@ describe("progress view", () => {
             pendingTaskCount: 2789,
             currentBytesPerSecond: 32_748_750,
         });
-        const lines = renderDownloadProgress(snapshot, false, columns, 24, 15_000);
+        const lines = renderDownloadProgress(snapshot, false, columns, 24);
         const view = lines.join("\n");
         expect(lines.every((line) => line.length < columns)).toBe(true);
         expect(lines.find((line) => line.includes("Total ["))).toHaveLength(columns - 1);

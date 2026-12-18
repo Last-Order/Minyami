@@ -4,23 +4,21 @@ import * as path from "path";
 import { describe, expect, test } from "vitest";
 import { decryptSampleAesH264 } from "@/core/download/encryption/sample_aes/mpeg_ts/h264";
 import { MpegTsSampleAesHandler } from "@/core/download/encryption/sample_aes/mpeg_ts/handler";
-import { decryptMpegTsSampleAes, mpegCrc32 } from "@/core/download/encryption/sample_aes/mpeg_ts/transport_stream";
+import { decryptMpegTsSampleAes } from "@/core/download/encryption/sample_aes/mpeg_ts/transport_stream";
 import { withTempDirectory } from "../../../helpers/filesystem";
 
 const key = Buffer.from("00112233445566778899aabbccddeeff", "hex");
 const iv = Buffer.from("ffeeddccbbaa99887766554433221100", "hex");
 
 describe("MpegTsSampleAesHandler", () => {
-    test("uses the MPEG-2 CRC polynomial", () => {
-        expect(mpegCrc32(Buffer.from("123456789"))).toBe(0x0376e6e7);
-    });
-
-    test("decrypts H.264 and AAC samples and publishes clear PMT stream types", () => {
+    test("decrypts H.264 and AAC samples and publishes clear PMT stream types with a valid MPEG-2 CRC", () => {
         const fixture = createEncryptedTransportStream();
         const clear = decryptMpegTsSampleAes(fixture.encrypted, key, iv);
 
         expect(clear).toHaveLength(fixture.encrypted.length);
         expect(readPmtStreamTypes(clear)).toEqual([0x1b, 0x0f]);
+        const pmtSection = readPmtSection(clear);
+        expect(pmtSection.readUInt32BE(pmtSection.length - 4)).toBe(computeMpegCrc32(pmtSection.subarray(0, -4)));
         expect(readPesPayload(clear, 0x100)).toEqual(fixture.video);
         expect(readPesPayload(clear, 0x101)).toEqual(fixture.audio);
     });
@@ -359,7 +357,7 @@ function createPatSection(pmtPid: number): Buffer {
         0,
         0,
     ]);
-    section.writeUInt32BE(mpegCrc32(section.subarray(0, -4)), section.length - 4);
+    section.writeUInt32BE(computeMpegCrc32(section.subarray(0, -4)), section.length - 4);
     return section;
 }
 
@@ -383,7 +381,7 @@ function createPmtSection(
     section[9] = streams[0].pid & 0xff;
     section[10] = 0xf0;
     entries.copy(section, 12);
-    section.writeUInt32BE(mpegCrc32(section.subarray(0, -4)), section.length - 4);
+    section.writeUInt32BE(computeMpegCrc32(section.subarray(0, -4)), section.length - 4);
     return section;
 }
 
@@ -443,7 +441,7 @@ function readPesPayload(stream: Buffer, pid: number): Buffer {
     return pes.subarray(9 + pes[8], end);
 }
 
-function readPmtStreamTypes(stream: Buffer): number[] {
+function readPmtSection(stream: Buffer): Buffer {
     for (let offset = 0; offset < stream.length; offset += 188) {
         const packet = stream.subarray(offset, offset + 188);
         const pid = ((packet[1] & 0x1f) << 8) | packet[2];
@@ -455,17 +453,33 @@ function readPmtStreamTypes(stream: Buffer): number[] {
         const payload = packet.subarray(payloadOffset);
         const section = payload.subarray(1 + payload[0]);
         const sectionLength = 3 + (((section[1] & 0x0f) << 8) | section[2]);
-        const programInfoLength = ((section[10] & 0x0f) << 8) | section[11];
-        const types: number[] = [];
-        let sectionOffset = 12 + programInfoLength;
-        while (sectionOffset < sectionLength - 4) {
-            types.push(section[sectionOffset]);
-            const infoLength = ((section[sectionOffset + 3] & 0x0f) << 8) | section[sectionOffset + 4];
-            sectionOffset += 5 + infoLength;
-        }
-        return types;
+        return section.subarray(0, sectionLength);
     }
     throw new Error("Missing test PMT.");
+}
+
+function readPmtStreamTypes(stream: Buffer): number[] {
+    const section = readPmtSection(stream);
+    const programInfoLength = ((section[10] & 0x0f) << 8) | section[11];
+    const types: number[] = [];
+    let sectionOffset = 12 + programInfoLength;
+    while (sectionOffset < section.length - 4) {
+        types.push(section[sectionOffset]);
+        const infoLength = ((section[sectionOffset + 3] & 0x0f) << 8) | section[sectionOffset + 4];
+        sectionOffset += 5 + infoLength;
+    }
+    return types;
+}
+
+function computeMpegCrc32(data: Uint8Array): number {
+    let crc = 0xffffffff;
+    for (const value of data) {
+        crc = (crc ^ (value << 24)) >>> 0;
+        for (let bit = 0; bit < 8; bit++) {
+            crc = ((crc << 1) ^ ((crc & 0x80000000) !== 0 ? 0x04c11db7 : 0)) >>> 0;
+        }
+    }
+    return crc >>> 0;
 }
 
 function packetsForPid(stream: Buffer, pid: number): Buffer[] {

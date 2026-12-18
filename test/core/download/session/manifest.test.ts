@@ -3,8 +3,9 @@ import { DownloadManifest } from "@/core/download/session/manifest";
 
 describe("DownloadManifest", () => {
     test("owns discovery order, totals, and terminal progress for every track", () => {
+        const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
         const manifest = new DownloadManifest();
-        manifest.start(1_000);
+        manifest.start();
         manifest.registerTracks([
             {
                 id: "main",
@@ -27,7 +28,7 @@ describe("DownloadManifest", () => {
         manifest.recordSuccessful(tasks[0]);
         manifest.recordSuccessful(tasks[1]);
         manifest.recordDropped(tasks[2]);
-        vi.spyOn(Date, "now").mockReturnValue(5_000);
+        now.mockReturnValue(5_000);
 
         expect(tasks.map(({ id, trackIndex, filename }) => ({ id, trackIndex, filename }))).toEqual([
             { id: 0, trackIndex: 0, filename: "000000_init.mp4" },

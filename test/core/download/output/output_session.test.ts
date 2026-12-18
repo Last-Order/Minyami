@@ -1,12 +1,26 @@
 import * as fs from "fs";
 import * as path from "path";
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { OutputSession } from "@/core/download/output/output_session";
 import { MPEG_TS_CONTAINER } from "@/core/media_container";
-import { ExecutableExitError, ExecutableRunner } from "@/core/muxer/executable_runner";
-import { createMkvmergeMuxer } from "@/core/muxer/mkvmerge";
+import { MkvmergeMuxer } from "@/core/muxer";
+import { ExecutableExitError, isExecutableAvailable, runExecutable } from "@/core/muxer/executable_runner";
 import logger from "@/utils/log";
 import { withTempDirectory } from "../../../helpers/filesystem";
+
+vi.mock("@/core/muxer/executable_runner", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/core/muxer/executable_runner")>();
+    return {
+        ...actual,
+        isExecutableAvailable: vi.fn<typeof actual.isExecutableAvailable>(),
+        runExecutable: vi.fn<typeof actual.runExecutable>(),
+    };
+});
+
+beforeEach(() => {
+    vi.mocked(isExecutableAvailable).mockReset().mockResolvedValue(true);
+    vi.mocked(runExecutable).mockReset().mockResolvedValue(undefined);
+});
 
 describe("staged output session", () => {
     test.each([
@@ -19,28 +33,23 @@ describe("staged output session", () => {
         async ({ code, content, finishes }) => {
             await withTempDirectory("minyami-mkvmerge-status-", async (directory) => {
                 const warning = vi.spyOn(logger, "warning").mockImplementation(() => undefined);
-                const runner: ExecutableRunner = {
-                    async isAvailable() {
-                        return true;
-                    },
-                    async run(command, arguments_) {
-                        const outputPath = arguments_[arguments_.indexOf("--output") + 1];
-                        if (content !== undefined) {
-                            fs.writeFileSync(outputPath, content);
-                        }
-                        throw new ExecutableExitError(
-                            command,
-                            code,
-                            code === 1 ? "Warning: check timestamps" : "Invalid input",
-                        );
-                    },
-                };
+                vi.mocked(runExecutable).mockImplementationOnce(async (command, arguments_) => {
+                    const outputPath = arguments_[arguments_.indexOf("--output") + 1];
+                    if (content !== undefined) {
+                        fs.writeFileSync(outputPath, content);
+                    }
+                    throw new ExecutableExitError(
+                        command,
+                        code,
+                        code === 1 ? "Warning: check timestamps" : "Invalid input",
+                    );
+                });
                 const session = new OutputSession({
                     tempPath: directory,
                     outputBasePath: path.join(directory, "media"),
                     noMerge: false,
                     keepTemporaryFiles: false,
-                    muxers: [createMkvmergeMuxer(runner)],
+                    muxers: [new MkvmergeMuxer()],
                 });
                 await session.allocateWorkspace();
                 await session.configureTracks(

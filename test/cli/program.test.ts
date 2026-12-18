@@ -1,12 +1,17 @@
 import { Erii } from "erii";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CliOptions, normalizeCliArguments } from "@/cli/arguments";
+import { runDownloadCommand } from "@/cli/download_command";
 import { configureCli } from "@/cli/program";
 import type { MinyamiCliSchema } from "@/cli/schema";
 
+vi.mock("@/cli/download_command", () => ({
+    runDownloadCommand: vi.fn<typeof runDownloadCommand>(),
+}));
+
 describe("CLI command parsing", () => {
     const originalArgv = process.argv;
-    const download = vi.fn<(sourcePath: string, options: CliOptions) => Promise<void>>();
+    const download = vi.mocked(runDownloadCommand);
 
     beforeEach(() => {
         download.mockReset().mockResolvedValue(undefined);
@@ -22,7 +27,7 @@ describe("CLI command parsing", () => {
         // argv contains shell-tokenized values, so paths and headers with spaces stay single arguments.
         process.argv = [originalArgv[0], "minyami", ...normalizeCliArguments(args)];
         const cli = new Erii<MinyamiCliSchema>();
-        configureCli(cli, download);
+        configureCli(cli);
         cli.setMetaInfo({ name: "Minyami", version: "test-version" });
         cli.okite();
     }

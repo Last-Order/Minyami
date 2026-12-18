@@ -1,34 +1,17 @@
-import { describe, expect, test, vi } from "vitest";
-import { createDefaultMuxers, selectAvailableMuxer } from "@/core/muxer";
-import { ExecutableExitError, ExecutableRunOptions, ExecutableRunner } from "@/core/muxer/executable_runner";
-import { createFFmpegMuxer } from "@/core/muxer/ffmpeg";
-import { createMkvmergeMuxer } from "@/core/muxer/mkvmerge";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { createDefaultMuxers, FFmpegMuxer, MkvmergeMuxer, selectAvailableMuxer } from "@/core/muxer";
+import { ExecutableExitError, isExecutableAvailable, runExecutable } from "@/core/muxer/executable_runner";
 import logger from "@/utils/log";
 import { ProcessAbortError } from "@/utils/process";
 
-class RecordingRunner implements ExecutableRunner {
-    readonly availabilityChecks: {
-        command: string;
-        arguments_: readonly string[];
-        options?: ExecutableRunOptions;
-    }[] = [];
-    readonly runs: { command: string; arguments_: readonly string[]; options?: ExecutableRunOptions }[] = [];
-
-    constructor(private readonly availableCommands: readonly string[]) {}
-
-    async isAvailable(
-        command: string,
-        arguments_: readonly string[],
-        options?: ExecutableRunOptions,
-    ): Promise<boolean> {
-        this.availabilityChecks.push({ command, arguments_, ...(options ? { options } : {}) });
-        return this.availableCommands.includes(command);
-    }
-
-    async run(command: string, arguments_: readonly string[], options?: ExecutableRunOptions): Promise<void> {
-        this.runs.push({ command, arguments_, ...(options ? { options } : {}) });
-    }
-}
+vi.mock("@/core/muxer/executable_runner", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/core/muxer/executable_runner")>();
+    return {
+        ...actual,
+        isExecutableAvailable: vi.fn<typeof actual.isExecutableAvailable>(),
+        runExecutable: vi.fn<typeof actual.runExecutable>(),
+    };
+});
 
 const request = {
     inputs: [
@@ -51,6 +34,11 @@ const request = {
     outputPath: "mixed output.mkv",
 };
 
+beforeEach(() => {
+    vi.mocked(isExecutableAvailable).mockReset().mockResolvedValue(true);
+    vi.mocked(runExecutable).mockReset().mockResolvedValue(undefined);
+});
+
 describe("built-in muxers", () => {
     test("registers mkvmerge ahead of ffmpeg by default", () => {
         expect(createDefaultMuxers().map(({ name, outputContainer }) => [name, outputContainer.extension])).toEqual([
@@ -61,34 +49,33 @@ describe("built-in muxers", () => {
     });
 
     test("mkvmerge passes paths as direct process arguments", async () => {
-        const runner = new RecordingRunner(["mkvmerge"]);
-        const muxer = createMkvmergeMuxer(runner);
+        const muxer = new MkvmergeMuxer();
 
         await expect(muxer.isAvailable()).resolves.toBe(true);
         await muxer.mux(request);
 
-        expect(runner.availabilityChecks).toEqual([{ command: "mkvmerge", arguments_: ["--version"] }]);
-        expect(runner.runs).toEqual([
-            {
-                command: "mkvmerge",
-                arguments_: [
-                    "--quiet",
-                    "--output",
-                    "mixed output.mkv",
-                    "video track.ts",
-                    "english audio track.ts",
-                    "japanese audio track.ts",
-                ],
-            },
-        ]);
+        expect(isExecutableAvailable).toHaveBeenCalledWith("mkvmerge", ["--version"], undefined);
+        expect(runExecutable).toHaveBeenCalledWith(
+            "mkvmerge",
+            [
+                "--quiet",
+                "--output",
+                "mixed output.mkv",
+                "video track.ts",
+                "english audio track.ts",
+                "japanese audio track.ts",
+            ],
+            undefined,
+        );
     });
 
     test("reports mkvmerge warnings without rejecting completed muxing", async () => {
-        const runner = new RecordingRunner(["mkvmerge"]);
-        vi.spyOn(runner, "run").mockRejectedValue(new ExecutableExitError("mkvmerge", 1, "Warning: check timestamps"));
+        vi.mocked(runExecutable).mockRejectedValueOnce(
+            new ExecutableExitError("mkvmerge", 1, "Warning: check timestamps"),
+        );
         const warning = vi.spyOn(logger, "warning").mockImplementation(() => undefined);
 
-        await expect(createMkvmergeMuxer(runner).mux(request)).resolves.toBeUndefined();
+        await expect(new MkvmergeMuxer().mux(request)).resolves.toBeUndefined();
         expect(warning).toHaveBeenCalledWith(expect.stringContaining("Warning: check timestamps"));
     });
 
@@ -97,66 +84,61 @@ describe("built-in muxers", () => {
         new ExecutableExitError("mkvmerge", null, "Process terminated"),
         new Error("Executable could not be started"),
     ])("preserves mkvmerge process failures: %s", async (failure) => {
-        const runner = new RecordingRunner(["mkvmerge"]);
-        vi.spyOn(runner, "run").mockRejectedValue(failure);
+        vi.mocked(runExecutable).mockRejectedValueOnce(failure);
 
-        await expect(createMkvmergeMuxer(runner).mux(request)).rejects.toBe(failure);
+        await expect(new MkvmergeMuxer().mux(request)).rejects.toBe(failure);
     });
 
     test("continues to reject ffmpeg exit code 1", async () => {
-        const runner = new RecordingRunner(["ffmpeg"]);
         const failure = new ExecutableExitError("ffmpeg", 1, "Invalid input");
-        vi.spyOn(runner, "run").mockRejectedValue(failure);
+        vi.mocked(runExecutable).mockRejectedValueOnce(failure);
 
-        await expect(createFFmpegMuxer(runner).mux(request)).rejects.toBe(failure);
+        await expect(new FFmpegMuxer().mux(request)).rejects.toBe(failure);
     });
 
     test("ffmpeg maps every input stream and copies codecs", async () => {
-        const runner = new RecordingRunner(["ffmpeg"]);
-        const muxer = createFFmpegMuxer(runner);
+        const muxer = new FFmpegMuxer();
         const ffmpegRequest = { ...request, outputPath: "mixed output.mp4" };
 
         await expect(muxer.isAvailable()).resolves.toBe(true);
         await muxer.mux(ffmpegRequest);
 
-        expect(runner.availabilityChecks).toEqual([{ command: "ffmpeg", arguments_: ["-version"] }]);
-        expect(runner.runs).toEqual([
-            {
-                command: "ffmpeg",
-                arguments_: [
-                    "-nostdin",
-                    "-hide_banner",
-                    "-loglevel",
-                    "error",
-                    "-n",
-                    "-i",
-                    "video track.ts",
-                    "-i",
-                    "english audio track.ts",
-                    "-i",
-                    "japanese audio track.ts",
-                    "-map",
-                    "0",
-                    "-map",
-                    "1",
-                    "-map",
-                    "2",
-                    "-c",
-                    "copy",
-                    "-movflags",
-                    "+faststart",
-                    "mixed output.mp4",
-                ],
-            },
-        ]);
+        expect(isExecutableAvailable).toHaveBeenCalledWith("ffmpeg", ["-version"], undefined);
+        expect(runExecutable).toHaveBeenCalledWith(
+            "ffmpeg",
+            [
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-n",
+                "-i",
+                "video track.ts",
+                "-i",
+                "english audio track.ts",
+                "-i",
+                "japanese audio track.ts",
+                "-map",
+                "0",
+                "-map",
+                "1",
+                "-map",
+                "2",
+                "-c",
+                "copy",
+                "-movflags",
+                "+faststart",
+                "mixed output.mp4",
+            ],
+            undefined,
+        );
     });
 
     test("selects FFmpeg for MKV output that preserves a shared timeline", async () => {
-        const runner = new RecordingRunner(["mkvmerge", "ffmpeg"]);
-        const muxer = createFFmpegMuxer(runner, "mkv");
-        await expect(
-            selectAvailableMuxer([createMkvmergeMuxer(runner), muxer], { preserveTimestamps: true }),
-        ).resolves.toBe(muxer);
+        const muxer = new FFmpegMuxer("mkv");
+        await expect(selectAvailableMuxer([new MkvmergeMuxer(), muxer], { preserveTimestamps: true })).resolves.toBe(
+            muxer,
+        );
         await muxer.mux({
             inputs: [
                 request.inputs[0],
@@ -170,69 +152,72 @@ describe("built-in muxers", () => {
             outputPath: "result.mkv",
         });
 
-        expect(runner.availabilityChecks).toEqual([{ command: "ffmpeg", arguments_: ["-version"] }]);
-        expect(runner.runs[0].command).toBe("ffmpeg");
-        expect(runner.runs[0].arguments_).toEqual([
-            "-nostdin",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-n",
-            "-copyts",
-            "-i",
-            "video track.ts",
-            "-i",
-            "english audio track.ts",
-            "-i",
-            "english.vtt",
-            "-map",
-            "0:v?",
-            "-map",
-            "0:a?",
-            "-map",
-            "1:v?",
-            "-map",
-            "1:a?",
-            "-map",
-            "2:s:0",
-            "-c",
-            "copy",
-            "-metadata:s:s:0",
-            "title=English",
-            "-metadata:s:s:0",
-            "language=eng",
-            "-disposition:s:0",
-            "forced",
-            "-avoid_negative_ts",
-            "disabled",
-            "-f",
-            "matroska",
-            "result.mkv",
-        ]);
+        expect(isExecutableAvailable).toHaveBeenCalledTimes(1);
+        expect(isExecutableAvailable).toHaveBeenCalledWith("ffmpeg", ["-version"], undefined);
+        expect(runExecutable).toHaveBeenCalledWith(
+            "ffmpeg",
+            [
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-n",
+                "-copyts",
+                "-i",
+                "video track.ts",
+                "-i",
+                "english audio track.ts",
+                "-i",
+                "english.vtt",
+                "-map",
+                "0:v?",
+                "-map",
+                "0:a?",
+                "-map",
+                "1:v?",
+                "-map",
+                "1:a?",
+                "-map",
+                "2:s:0",
+                "-c",
+                "copy",
+                "-metadata:s:s:0",
+                "title=English",
+                "-metadata:s:s:0",
+                "language=eng",
+                "-disposition:s:0",
+                "forced",
+                "-avoid_negative_ts",
+                "disabled",
+                "-f",
+                "matroska",
+                "result.mkv",
+            ],
+            undefined,
+        );
     });
 
     test("selects the first available candidate in priority order", async () => {
-        const runner = new RecordingRunner(["ffmpeg"]);
-        const mkvmerge = createMkvmergeMuxer(runner);
-        const ffmpeg = createFFmpegMuxer(runner);
+        vi.mocked(isExecutableAvailable).mockImplementation(async (command) => command === "ffmpeg");
+        const mkvmerge = new MkvmergeMuxer();
+        const ffmpeg = new FFmpegMuxer();
 
         await expect(selectAvailableMuxer([mkvmerge, ffmpeg])).resolves.toBe(ffmpeg);
-        expect(runner.availabilityChecks.map((check) => check.command)).toEqual(["mkvmerge", "ffmpeg"]);
+        expect(vi.mocked(isExecutableAvailable).mock.calls.map(([command]) => command)).toEqual(["mkvmerge", "ffmpeg"]);
     });
 
-    test("forwards signal and timeoutMs through muxers and stops probing on abort", async () => {
-        const runner = new RecordingRunner(["mkvmerge", "ffmpeg"]);
+    test("forwards signal through muxers and stops probing on abort", async () => {
         const controller = new AbortController();
-        const mkvmerge = createMkvmergeMuxer(runner);
-        const ffmpeg = createFFmpegMuxer(runner);
+        const mkvmerge = new MkvmergeMuxer();
+        const ffmpeg = new FFmpegMuxer();
 
         await expect(mkvmerge.isAvailable(controller.signal)).resolves.toBe(true);
-        await mkvmerge.mux({ ...request, signal: controller.signal, timeoutMs: 5000 });
-        await ffmpeg.mux({ ...request, outputPath: "out.mp4", signal: controller.signal, timeoutMs: 7000 });
+        await mkvmerge.mux({ ...request, signal: controller.signal });
+        await ffmpeg.mux({ ...request, outputPath: "out.mp4", signal: controller.signal });
 
-        expect(runner.availabilityChecks[0].options).toEqual({ signal: controller.signal });
-        expect(runner.runs[0].options).toEqual({ signal: controller.signal, timeoutMs: 5000 });
-        expect(runner.runs[1].options).toEqual({ signal: controller.signal, timeoutMs: 7000 });
+        expect(isExecutableAvailable).toHaveBeenCalledWith("mkvmerge", ["--version"], controller.signal);
+        expect(runExecutable).toHaveBeenNthCalledWith(1, "mkvmerge", expect.any(Array), controller.signal);
+        expect(runExecutable).toHaveBeenNthCalledWith(2, "ffmpeg", expect.any(Array), controller.signal);
 
         controller.abort();
         await expect(selectAvailableMuxer([mkvmerge, ffmpeg], { signal: controller.signal })).rejects.toBeInstanceOf(

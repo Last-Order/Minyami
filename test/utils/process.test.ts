@@ -20,22 +20,19 @@ describe("runProcess", () => {
             signal: null,
             stdout: "hello out",
             stderr: "hello err",
-            stdoutTruncated: false,
-            stderrTruncated: false,
         });
     });
 
     test("drains oversized output while retaining a bounded diagnostic prefix", async () => {
         const result = await runProcess(
             process.execPath,
-            ["-e", "process.stderr.write('a'.repeat(4096)); process.exitCode = 1;"],
-            { captureStderr: true, maxDiagnosticBytes: 128 },
+            ["-e", "process.stderr.write('a'.repeat(1024 * 1024 + 512)); process.exitCode = 1;"],
+            { captureStderr: true },
         );
 
         expect(result.exitCode).toBe(1);
-        expect(result.stderrTruncated).toBe(true);
         expect(result.stderr).toContain("[diagnostic output truncated]");
-        expect(result.stderr.length).toBeLessThan(200);
+        expect(result.stderr.length).toBeLessThan(1024 * 1024 + 100);
     });
 
     test("rejects immediately without spawning when signal is already aborted", async () => {
@@ -63,12 +60,12 @@ describe("runProcess", () => {
                 process.execPath,
                 [
                     "-e",
-                    `const fs = require('fs'); const fd = fs.openSync(${JSON.stringify(lockFile)}, 'w'); fs.writeSync(fd, 'busy'); console.log('READY'); setInterval(() => {}, 1000);`,
+                    `const fs = require('fs'); const fd = fs.openSync(${JSON.stringify(lockFile)}, 'w'); fs.writeSync(fd, 'busy'); process.stderr.write('READY'); setInterval(() => {}, 1000);`,
                 ],
                 {
-                    captureStdout: true,
+                    captureStderr: true,
                     signal: controller.signal,
-                    onStdoutChunk: (chunk) => {
+                    onStderrChunk: (chunk) => {
                         if (!aborted && chunk.toString("utf8").includes("READY")) {
                             aborted = true;
                             controller.abort();
@@ -98,7 +95,7 @@ describe("runProcess", () => {
         const execution = runProcess(
             process.execPath,
             ["-e", "process.stderr.write('still working'); setInterval(() => {}, 1000);"],
-            { captureStderr: true, timeoutMs: 150, killGraceMs: 100 },
+            { captureStderr: true, timeoutMs: 150 },
         );
 
         await expect(execution).rejects.toBeInstanceOf(ProcessTimeoutError);
@@ -117,10 +114,8 @@ describe("runProcess", () => {
         await expect(runProcess(missing, [])).rejects.toThrow();
     });
 
-    test("validates numeric option bounds", () => {
+    test("validates timeoutMs bounds", () => {
         expect(() => runProcess(process.execPath, [], { timeoutMs: 0 })).toThrow(RangeError);
         expect(() => runProcess(process.execPath, [], { timeoutMs: Number.NaN })).toThrow(RangeError);
-        expect(() => runProcess(process.execPath, [], { maxDiagnosticBytes: -1 })).toThrow(RangeError);
-        expect(() => runProcess(process.execPath, [], { killGraceMs: -1 })).toThrow(RangeError);
     });
 });

@@ -7,20 +7,18 @@ export class BandwidthMonitor {
     private startedAt = 0;
     private samples: DownloadTransfer[] = [];
 
-    constructor(private readonly now: () => number = () => performance.now()) {}
-
     start(): void {
-        this.startedAt = this.now();
+        this.startedAt = performance.now();
         this.samples = [];
     }
 
     recordChunk(transfer: DownloadTransfer): void {
-        this.prune(this.now());
+        this.prune(performance.now());
         this.samples.push(transfer);
     }
 
     bytesPerSecond(): number {
-        const now = this.now();
+        const now = performance.now();
         this.prune(now);
         // During startup use elapsed time; a monotonic clock keeps wall-clock adjustments out of the rate.
         const elapsedMs = Math.max(1, Math.min(WINDOW_MS, now - this.startedAt));

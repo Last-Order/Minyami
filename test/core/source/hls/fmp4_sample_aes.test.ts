@@ -1,9 +1,9 @@
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { createDownloader } from "@/core/download/downloader";
-import { SystemMp4DecryptRunner } from "@/core/download/encryption/sample_aes/iso_bmff/runner";
+import { runMp4Decrypt } from "@/core/download/encryption/sample_aes/iso_bmff/runner";
 import { createHLSSource } from "@/core/source/hls";
 import { withTempDirectory } from "../../../helpers/filesystem";
 import { close, listen } from "../../../helpers/http";
@@ -12,6 +12,14 @@ import {
     createMediaFragment,
     createProtectedInitialization,
 } from "../../../helpers/isobmff";
+
+vi.mock("@/core/download/encryption/sample_aes/iso_bmff/runner", () => ({
+    runMp4Decrypt: vi.fn<typeof runMp4Decrypt>(),
+}));
+
+beforeEach(() => {
+    vi.mocked(runMp4Decrypt).mockReset();
+});
 
 describe("fMP4 SAMPLE-AES HLS", () => {
     test("reports protected multi-DRM content when no explicit key is provided", async () => {
@@ -79,7 +87,7 @@ describe("fMP4 SAMPLE-AES HLS", () => {
             const secondFragmentCompleted = new Promise<void>((resolve) => {
                 notifySecondFragmentCompleted = resolve;
             });
-            const runner = vi.spyOn(SystemMp4DecryptRunner.prototype, "run").mockImplementation(async (arguments_) => {
+            vi.mocked(runMp4Decrypt).mockImplementation(async (arguments_) => {
                 const input = arguments_.at(-2)!;
                 const output = arguments_.at(-1)!;
                 const isFragment = arguments_.includes("--fragments-info");
@@ -91,7 +99,6 @@ describe("fMP4 SAMPLE-AES HLS", () => {
                 if (input.includes("000002_1.m4s")) {
                     notifySecondFragmentCompleted();
                 }
-                return { stderr: "" };
             });
 
             const server = http.createServer((request, response) => {
@@ -172,7 +179,6 @@ describe("fMP4 SAMPLE-AES HLS", () => {
             } finally {
                 releaseFirstFragment();
                 await close(server);
-                runner.mockRestore();
             }
         });
     });

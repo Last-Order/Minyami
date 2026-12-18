@@ -14,15 +14,22 @@ function respondWith(data: Buffer | ArrayBuffer): AxiosAdapter {
 }
 
 describe("DownloadHttpClient", () => {
-    test("keeps configured headers on its isolated Axios instance", () => {
+    test("keeps configured headers on its isolated Axios instance", async () => {
         const globalHeader = axios.defaults.headers.common["X-Minyami-Test"];
         const client = new DownloadHttpClient(
             normalizeDownloaderConfig({
                 headers: "X-Minyami-Test: isolated",
             }),
         );
+        let sentHeader: unknown;
+        await client.request("https://example.com/resource", {
+            adapter: async (config) => {
+                sentHeader = config.headers?.["X-Minyami-Test"];
+                return { data: "ok", status: 200, statusText: "OK", headers: {}, config };
+            },
+        });
 
-        expect(client.axios.defaults.headers["X-Minyami-Test"]).toBe("isolated");
+        expect(sentHeader).toBe("isolated");
         expect(axios.defaults.headers.common["X-Minyami-Test"]).toBe(globalHeader);
     });
 
