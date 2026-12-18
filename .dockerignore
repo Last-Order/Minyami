@@ -1,6 +1,14 @@
+.cache/
+.git/
 .github/
+.husky/
+.tmp-*/
 .vscode/
-node_modules/
+coverage/
 dist/
+docs/
+node_modules/
+test/
+*.tgz
 tasks.json
 output.mkv

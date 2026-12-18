@@ -1,22 +1,49 @@
-FROM node:24-alpine AS builder
+# syntax=docker/dockerfile:1
 
-COPY / /Minyami/
+ARG NODE_IMAGE=node:24-alpine
 
-WORKDIR /Minyami
+FROM ${NODE_IMAGE} AS deps
 
-RUN npm ci && npm run build && \
-    npm pack && \
-    mv minyami-`node -p "require('./package.json').version"`.tgz minyami.tgz
+WORKDIR /app
+
+COPY package.json npm-shrinkwrap.json ./
+
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    npm ci --omit=dev --ignore-scripts
 
 
-FROM node:24-alpine
+FROM ${NODE_IMAGE} AS builder
 
-COPY --from=builder /Minyami/minyami.tgz /minyami.tgz
+WORKDIR /app
 
-RUN apk add --no-cache dumb-init mkvtoolnix && \
-    npm i -g minyami.tgz
+COPY package.json npm-shrinkwrap.json ./
 
-VOLUME /minyami
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    npm ci --ignore-scripts
+
+COPY tsconfig.json tsdown.config.mjs ./
+COPY src ./src
+
+RUN npm run build && \
+    chmod +x dist/index.mjs
+
+
+FROM ${NODE_IMAGE}
+
+ENV NODE_ENV=production
+
+RUN apk add --no-cache dumb-init ffmpeg mkvtoolnix && \
+    ln -s /opt/minyami/dist/index.mjs /usr/local/bin/minyami && \
+    mkdir -p /minyami && \
+    chown node:node /minyami
+
+WORKDIR /opt/minyami
+
+COPY --from=deps /app/package.json ./
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=builder /app/dist ./dist
+
+USER node
 
 WORKDIR /minyami
 
