@@ -4,7 +4,7 @@ import { timeStringToSeconds } from "@/utils/time";
 import type { CliOptions } from "./arguments";
 import type { MinyamiCliSchema } from "./schema";
 
-const INVALID_OUTPUT_FILENAME_CHARS = /[\*\:|\?<>]/;
+const INVALID_OUTPUT_FILENAME_CHARS = /[*:|?<>]/;
 
 /** Share the production command definitions with parser tests without starting a download. */
 export function configureCli(

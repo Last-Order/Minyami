@@ -1,0 +1,23 @@
+{
+    "$schema": "./node_modules/oxlint/configuration_schema.json",
+    "plugins": ["typescript", "unicorn", "oxc", "node", "import"],
+    "env": {
+        "node": true
+    },
+    "categories": {
+        "correctness": "error",
+        "suspicious": "warn"
+    },
+    "rules": {
+        "import/no-named-as-default-member": "off",
+        "no-underscore-dangle": "off",
+        "unicorn/consistent-function-scoping": "off"
+    },
+    "ignorePatterns": ["dist/**", "coverage/**"],
+    "overrides": [
+        {
+            "files": ["test/**/*.ts"],
+            "plugins": ["typescript", "unicorn", "oxc", "node", "import", "vitest"]
+        }
+    ]
+}

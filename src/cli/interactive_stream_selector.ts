@@ -181,7 +181,7 @@ function createVideoChoices(catalog: StreamCatalog): VideoChoice[] {
                 .filter((track): track is VideoTrack => track.type === "video")
                 .map((track) => ({ option, track })),
         )
-        .sort((a, b) => effectiveBandwidth(b.option) - effectiveBandwidth(a.option))
+        .toSorted((a, b) => effectiveBandwidth(b.option) - effectiveBandwidth(a.option))
         .map((value) => {
             const details = [`video: ${formatVideoTrack(value.track)}`];
             if (value.option.bandwidth !== undefined) {
@@ -204,8 +204,8 @@ function createAudioChoices(option: StreamOption): AudioChoice[] {
 }
 
 function createStreamOptionChoices(catalog: StreamCatalog): StreamOptionChoice[] {
-    return [...catalog.options]
-        .sort((a, b) => effectiveBandwidth(b) - effectiveBandwidth(a))
+    return catalog.options
+        .toSorted((a, b) => effectiveBandwidth(b) - effectiveBandwidth(a))
         .map((option) => ({
             title: formatStreamOption(option),
             value: option,

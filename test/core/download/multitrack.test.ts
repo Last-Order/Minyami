@@ -18,7 +18,11 @@ describe("multi-track downloads", () => {
         };
         const server = http.createServer((request, response) => {
             const send = () => response.end(payloads[request.url!]);
-            request.url === "/video-0" ? setTimeout(send, 30) : send();
+            if (request.url === "/video-0") {
+                setTimeout(send, 30);
+            } else {
+                send();
+            }
         });
         const baseUrl = await listen(server);
 
@@ -88,7 +92,7 @@ describe("multi-track downloads", () => {
                     { taskId: 2, trackId: "audio", trackIndex: 1 },
                     { taskId: 3, trackId: "video", trackIndex: 1 },
                 ]);
-                expect(downloadedTrackIds.sort()).toEqual(["audio", "audio", "video", "video"]);
+                expect(downloadedTrackIds.toSorted()).toEqual(["audio", "audio", "video", "video"]);
                 const snapshot = downloader.getSnapshot();
                 expect(snapshot).toMatchObject({
                     sourcePath: "custom://presentation",
@@ -136,7 +140,7 @@ describe("multi-track downloads", () => {
                 expect(snapshot.tracks[1].mediaTrack).toBe(tracks[1].mediaTrack);
                 expect(snapshot.artifacts[0].mediaTrack).toBe(tracks[0].mediaTrack);
                 expect(snapshot.artifacts[1].mediaTrack).toBe(tracks[1].mediaTrack);
-                expect(fs.readdirSync(directory).sort()).toEqual(["media.audio.ts", "media.video.ts"]);
+                expect(fs.readdirSync(directory).toSorted()).toEqual(["media.audio.ts", "media.video.ts"]);
             });
         } finally {
             await close(server);
@@ -214,7 +218,7 @@ describe("multi-track downloads", () => {
                 const snapshot = downloader.getSnapshot();
                 expect(snapshot.outputPaths).toEqual([]);
                 expect(snapshot.tracks.map((track) => track.outputPaths)).toEqual([[], []]);
-                expect(fs.readdirSync(snapshot.tempPath).sort()).toEqual(["audio", "task.json", "video"]);
+                expect(fs.readdirSync(snapshot.tempPath).toSorted()).toEqual(["audio", "task.json", "video"]);
                 expect(fs.readFileSync(path.join(snapshot.tempPath, "video", "same.bin"), "utf8")).toBe("same");
                 expect(fs.readFileSync(path.join(snapshot.tempPath, "audio", "same.bin"), "utf8")).toBe("same");
             });
@@ -343,7 +347,7 @@ describe("multi-track downloads", () => {
                 async prepare() {
                     return { container: MPEG_TS_CONTAINER, tracks };
                 },
-                async *discover() {
+                discover() {
                     throw new Error("Invalid tracks must fail before discovery.");
                 },
             };

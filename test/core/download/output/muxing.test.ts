@@ -73,8 +73,11 @@ describe("download output muxing", () => {
                     });
                     expect(fs.readFileSync(output, "utf8")).toBe("video+audio");
                     expect(fs.readFileSync(retainedTrack, "utf8")).toBe("video");
-                    expect(fs.readdirSync(snapshot.tempPath).sort()).toEqual(["media.video.ts", "task.json"]);
-                    expect(fs.readdirSync(directory).sort()).toEqual(["media.mkv", path.basename(snapshot.tempPath)]);
+                    expect(fs.readdirSync(snapshot.tempPath).toSorted()).toEqual(["media.video.ts", "task.json"]);
+                    expect(fs.readdirSync(directory).toSorted()).toEqual([
+                        "media.mkv",
+                        path.basename(snapshot.tempPath),
+                    ]);
                 } finally {
                     unlink.mockRestore();
                     link.mockRestore();

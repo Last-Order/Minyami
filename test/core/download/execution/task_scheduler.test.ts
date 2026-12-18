@@ -26,7 +26,7 @@ describe("TaskScheduler", () => {
         scheduler.close();
         await completion;
 
-        expect(completed.sort((left, right) => left - right)).toEqual([2, 4, 6]);
+        expect(completed.toSorted((left, right) => left - right)).toEqual([2, 4, 6]);
         expect(scheduler.pendingCount).toBe(0);
         expect(scheduler.runningCount).toBe(0);
     });

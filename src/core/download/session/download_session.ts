@@ -70,10 +70,10 @@ export class DownloadSession {
     ) {
         this.logger = config.logger === false ? noopLogger : (config.logger ?? getLogger());
         const { normalizedConfig, http } = runWithLogger(this.logger, () => {
-            const normalizedConfig = normalizeDownloaderConfig(config);
+            const resolvedConfig = normalizeDownloaderConfig(config);
             return {
-                normalizedConfig,
-                http: new DownloadHttpClient(normalizedConfig),
+                normalizedConfig: resolvedConfig,
+                http: new DownloadHttpClient(resolvedConfig),
             };
         });
         this.config = normalizedConfig;

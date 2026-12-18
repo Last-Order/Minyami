@@ -50,7 +50,7 @@ describe("HLSSource", () => {
                 await downloader.download();
 
                 expect(fs.readFileSync(output)).toEqual(resource);
-                expect(requestedRanges.sort()).toEqual(["bytes=0-3", "bytes=4-8", "bytes=9-14"]);
+                expect(requestedRanges.toSorted()).toEqual(["bytes=0-3", "bytes=4-8", "bytes=9-14"]);
             });
         } finally {
             await close(server);

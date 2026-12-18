@@ -2,7 +2,7 @@ import { StreamCatalog, TrackSelection } from "./stream_selection";
 
 /** Selects the highest-bandwidth compatible option without consulting a user interface. */
 export function selectDefaultStream(catalog: StreamCatalog): TrackSelection | undefined {
-    const option = [...catalog.options].sort((a, b) => effectiveBandwidth(b) - effectiveBandwidth(a))[0];
+    const option = catalog.options.toSorted((a, b) => effectiveBandwidth(b) - effectiveBandwidth(a))[0];
     if (!option?.tracks.some((track) => track.type === "subtitle")) {
         return option?.tracks;
     }

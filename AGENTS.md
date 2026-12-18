@@ -75,7 +75,7 @@ Keep orchestration in the shared downloader and protocol-specific work behind so
 ## Code and comments
 
 - Follow the repository's strict TypeScript configuration. Prefer explicit domain types, readonly published data, exhaustive state handling, and narrow protocol-neutral interfaces over casts or `any`.
-- Formatting is enforced by Prettier: 4-space indentation and a 120-column print width. Avoid unrelated formatting or line-ending churn.
+- Formatting is enforced by Oxfmt (4-space indentation, 120-column print width, LF line endings) and linting by Oxlint. Avoid unrelated formatting or line-ending churn.
 - Add concise comments where ownership, dependency boundaries, or asynchronous coordination are not obvious.
 - Comments must explain why a rule exists or state an invariant. Do not merely restate the next line. Update or remove nearby comments whenever behavior changes.
 

@@ -48,10 +48,13 @@ describe("mergeAsyncIterables", () => {
                 siblingClosed = true;
             }
         };
-        const failing = async function* () {
-            throw new Error("producer failed");
-            yield "unreachable";
-        };
+        const failing = (): AsyncIterable<string> => ({
+            [Symbol.asyncIterator]() {
+                return {
+                    next: () => Promise.reject(new Error("producer failed")),
+                };
+            },
+        });
 
         const collect = async () => {
             for await (const _value of mergeAsyncIterables([sibling(), failing()], releaseSibling)) {

@@ -1,0 +1,13 @@
+{
+    "$schema": "./node_modules/oxfmt/configuration_schema.json",
+    "printWidth": 120,
+    "tabWidth": 4,
+    "endOfLine": "lf",
+    "sortPackageJson": false,
+    "sortImports": {
+        "newlinesBetween": false,
+        "internalPattern": ["@/"],
+        "groups": ["builtin", "external", "internal", ["parent", "sibling", "index"], "unknown"]
+    },
+    "ignorePatterns": ["dist", "coverage", "npm-shrinkwrap.json"]
+}

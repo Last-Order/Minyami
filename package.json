@@ -20,8 +20,8 @@
         "test": "vitest run",
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",
-        "lint": "prettier ./src/**/* ./test/**/* ./vitest.config.mjs ./tsdown.config.mjs ./tsconfig*.json ./.github/workflows/*.yml --check",
-        "lint-fix": "prettier ./src/**/* ./test/**/* ./vitest.config.mjs ./tsdown.config.mjs ./tsconfig*.json ./.github/workflows/*.yml --write",
+        "lint": "oxlint src test vitest.config.mjs tsdown.config.mjs && oxfmt --check src test vitest.config.mjs tsdown.config.mjs tsconfig.json tsconfig.test.json .github/workflows .oxfmtrc.json .oxlintrc.json",
+        "lint-fix": "oxlint --fix src test vitest.config.mjs tsdown.config.mjs && oxfmt src test vitest.config.mjs tsdown.config.mjs tsconfig.json tsconfig.test.json .github/workflows .oxfmtrc.json .oxlintrc.json",
         "prepare": "husky install"
     },
     "bin": {
@@ -48,14 +48,14 @@
         "socks-proxy-agent": "^10.1.0"
     },
     "devDependencies": {
-        "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
         "@types/node": "^24.13.3",
         "@types/prompts": "^2.4.9",
         "@types/react": "^19.3.0",
         "@vitest/coverage-v8": "^4.1.12",
         "husky": "^7.0.2",
         "lint-staged": "^11.1.2",
-        "prettier": "^3.9.6",
+        "oxfmt": "^0.83.0",
+        "oxlint": "^1.98.0",
         "tsdown": "^0.23.10",
         "typescript": "^7.1.1-rc",
         "vitest": "^4.1.12"

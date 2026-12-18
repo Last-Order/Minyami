@@ -393,7 +393,7 @@ describe("createDownloader", () => {
                 async prepare() {
                     return { cancelled: true };
                 },
-                async *discover() {
+                discover() {
                     throw new Error("Cancelled sources must not start discovery.");
                 },
             };
@@ -434,7 +434,7 @@ describe("createDownloader", () => {
                         });
                     });
                 },
-                async *discover() {
+                discover() {
                     throw new Error("Stopped preparation must not start discovery.");
                 },
             };
