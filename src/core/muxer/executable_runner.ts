@@ -1,8 +1,16 @@
-import { spawn } from "child_process";
+import { getOptionalAbortSignal } from "@/utils/abort";
+import { ProcessAbortError, runProcess } from "@/utils/process";
+
+const DEFAULT_AVAILABILITY_TIMEOUT_MS = 10_000;
+
+export interface ExecutableRunOptions {
+    readonly signal?: AbortSignal;
+    readonly timeoutMs?: number;
+}
 
 export interface ExecutableRunner {
-    isAvailable(command: string, versionArguments: readonly string[]): Promise<boolean>;
-    run(command: string, arguments_: readonly string[]): Promise<void>;
+    isAvailable(command: string, versionArguments: readonly string[], options?: ExecutableRunOptions): Promise<boolean>;
+    run(command: string, arguments_: readonly string[], options?: ExecutableRunOptions): Promise<void>;
 }
 
 /** Retains process status so each tool adapter can interpret its own exit-code conventions. */
@@ -19,57 +27,40 @@ export class ExecutableExitError extends Error {
     }
 }
 
-const MAX_DIAGNOSTIC_BYTES = 1024 * 1024;
-
-function captureDiagnostics(stream: NodeJS.ReadableStream): () => string {
-    const chunks: Buffer[] = [];
-    let retainedBytes = 0;
-    let truncated = false;
-    stream.on("data", (chunk: Buffer | string) => {
-        const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        const remaining = MAX_DIAGNOSTIC_BYTES - retainedBytes;
-        if (data.length > remaining) {
-            truncated = true;
-        }
-        if (remaining > 0) {
-            // Copy a capped prefix so one oversized chunk cannot retain its entire backing allocation.
-            const retained = data.length <= remaining ? data : Buffer.from(data.subarray(0, remaining));
-            chunks.push(retained);
-            retainedBytes += retained.length;
-        }
-    });
-    return () => Buffer.concat(chunks).toString().trim() + (truncated ? "\n[diagnostic output truncated]" : "");
-}
-
 /** Executes binaries directly so media paths are never interpreted by a shell. */
 export class SystemExecutableRunner implements ExecutableRunner {
-    async isAvailable(command: string, versionArguments: readonly string[]): Promise<boolean> {
-        return new Promise<boolean>((resolve) => {
-            const child = spawn(command, versionArguments, { stdio: "ignore" });
-            // Spawn failure may also emit close; the promise preserves the first result.
-            child.once("error", () => resolve(false));
-            child.once("close", (code) => resolve(code === 0));
-        });
+    async isAvailable(
+        command: string,
+        versionArguments: readonly string[],
+        options?: ExecutableRunOptions,
+    ): Promise<boolean> {
+        const signal = options?.signal ?? getOptionalAbortSignal();
+        try {
+            const result = await runProcess(command, versionArguments, {
+                signal,
+                timeoutMs: options?.timeoutMs ?? DEFAULT_AVAILABILITY_TIMEOUT_MS,
+            });
+            return result.exitCode === 0;
+        } catch (error) {
+            if (signal?.aborted || error instanceof ProcessAbortError) {
+                throw error;
+            }
+            return false;
+        }
     }
 
-    async run(command: string, arguments_: readonly string[]): Promise<void> {
-        return new Promise<void>((resolve, reject) => {
-            const child = spawn(command, [...arguments_], {
-                stdio: ["ignore", "pipe", "pipe"],
-                windowsHide: true,
-            });
-            // mkvmerge writes warnings to stdout; retain both channels without accumulating unbounded progress output.
-            const stdout = captureDiagnostics(child.stdout);
-            const stderr = captureDiagnostics(child.stderr);
-            child.once("error", reject);
-            child.once("close", (code) => {
-                if (code === 0) {
-                    resolve();
-                    return;
-                }
-                const detail = [stderr(), stdout()].filter(Boolean).join("\n");
-                reject(new ExecutableExitError(command, code, detail));
-            });
+    async run(command: string, arguments_: readonly string[], options?: ExecutableRunOptions): Promise<void> {
+        const result = await runProcess(command, arguments_, {
+            // mkvmerge writes warnings to stdout; retain both channels with a bounded diagnostic cap.
+            captureStdout: true,
+            captureStderr: true,
+            signal: options?.signal,
+            timeoutMs: options?.timeoutMs,
         });
+        if (result.exitCode === 0) {
+            return;
+        }
+        const detail = [result.stderr, result.stdout].filter(Boolean).join("\n");
+        throw new ExecutableExitError(command, result.exitCode, detail);
     }
 }

@@ -455,26 +455,46 @@ class FileConcentrator {
         this.emittedPrefixes.clear();
         await new Promise<void>((resolve, reject) => {
             // `finish`, not merely `end()`, confirms all queued writes completed.
-            const onError = (error: Error) => {
+            const cleanup = () => {
+                stream.off("error", onError);
                 stream.off("finish", onFinish);
+                stream.off("close", onClose);
+            };
+            const onError = (error: Error) => {
+                cleanup();
                 reject(error);
             };
             const onFinish = () => {
-                stream.off("error", onError);
+                cleanup();
                 resolve();
+            };
+            const onClose = () => {
+                cleanup();
+                if (stream.writableFinished) {
+                    resolve();
+                } else {
+                    reject(stream.errored || new Error("Output stream closed before finishing writes."));
+                }
             };
             stream.once("error", onError);
             stream.once("finish", onFinish);
+            stream.once("close", onClose);
             stream.end();
         });
     }
 
     private async finalize(expectedTaskCount: number): Promise<void> {
+        if (this.aborted) {
+            throw new Error("File concentration was aborted.");
+        }
         this.acceptingOutcomes = false;
         // Scheduler drain has ended, so this is the final chance to consume a ready prefix.
         this.scheduleDrain();
         await this.waitForDrain();
 
+        if (this.aborted) {
+            throw new Error("File concentration was aborted.");
+        }
         if (this.drainError) {
             this.writeStream?.destroy();
             this.writeStream = undefined;
@@ -490,6 +510,9 @@ class FileConcentrator {
         }
 
         await this.closeWriteStream();
+        if (this.aborted) {
+            throw new Error("File concentration was aborted.");
+        }
         if (this.outputFilePaths.length === 1) {
             // Numbered names avoid exposing the final name until the only output is complete.
             await fs.promises.rename(this.outputFilePaths[0], this.requestedOutputPath);

@@ -132,7 +132,17 @@ export class DownloadSession {
 
             // Manifest and output must agree on the immutable track set before observers see `parsed`.
             this.manifest.registerTracks(metadata.tracks);
-            await this.output.configureTracks(metadata.tracks, metadata.container);
+            try {
+                await runWithAbortSignal(this.sourceAbort.signal, () =>
+                    this.output.configureTracks(metadata.tracks, metadata.container),
+                );
+            } catch (error) {
+                if (this.cancellation !== "none") {
+                    this.finishBeforeDiscovery();
+                    return;
+                }
+                throw error;
+            }
             this.output.writeTaskMetadata(this.createTaskMetadata(metadata.container, metadata.tracks));
             this.events.emit("parsed");
             if (this.cancellation !== "none") {
@@ -410,7 +420,7 @@ export class DownloadSession {
     }
 
     private async finalize(): Promise<void> {
-        // Finalization is non-cancellable: it publishes a stable result from the drained task set.
+        // Graceful stop cannot interrupt finalization, while hard abort can cancel active writers and external muxers.
         this.state = { kind: "finalizing", merging: !this.config.noMerge };
         const progress = this.manifest.snapshot;
         const subject = this.source.continuous ? "discovered chunks" : "chunks";
@@ -430,7 +440,11 @@ export class DownloadSession {
         this.events.emit("downloaded");
         logger.info("Merging chunks...");
         // Expected counts close each ordered track writer and expose any missing terminal outcome.
-        await this.output.finalize(this.manifest.expectedTaskCounts());
+        await runWithAbortSignal(this.taskAbort.signal, () => this.output.finalize(this.manifest.expectedTaskCounts()));
+        if (this.getCancellation() === "hard") {
+            this.finishAborted();
+            return;
+        }
         if (!this.config.keepTemporaryFiles) {
             logger.info("End of merging.");
             logger.info("Starting cleaning temporary files.");
@@ -483,8 +497,8 @@ export class DownloadSession {
     }
 
     private acceptsHardAbort(): boolean {
-        // A draining session may still have queued or active work that hard abort is allowed to discard.
-        return ["idle", "preparing", "running", "draining"].includes(this.state.kind);
+        // Hard abort can interrupt active work through finalization, including external muxing.
+        return ["idle", "preparing", "running", "draining", "finalizing"].includes(this.state.kind);
     }
 
     private getCancellation(): Cancellation {
@@ -525,7 +539,10 @@ export class DownloadSession {
     }
 
     private publicStatus(): DownloadStatus {
-        if (this.cancellation !== "none" && ["idle", "preparing", "running", "draining"].includes(this.state.kind)) {
+        if (
+            (this.cancellation !== "none" && ["idle", "preparing", "running", "draining"].includes(this.state.kind)) ||
+            (this.cancellation === "hard" && this.state.kind === "finalizing")
+        ) {
             return "stopping";
         }
         switch (this.state.kind) {

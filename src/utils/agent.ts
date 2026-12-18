@@ -1,11 +1,12 @@
-import { execFile } from "child_process";
 import type { Agent } from "http";
 import * as path from "path";
 import { HttpsProxyAgent } from "https-proxy-agent";
 import { SocksProxyAgent } from "socks-proxy-agent";
 import logger from "./log";
+import { runProcess } from "./process";
 
 const WINDOWS_INTERNET_SETTINGS_KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+const WINDOWS_PROXY_QUERY_TIMEOUT_MS = 5000;
 const REGISTRY_ITEM_PATTERN = /^(.*?)\s+(REG_(?:SZ|MULTI_SZ|EXPAND_SZ|DWORD|QWORD|BINARY|NONE))\s+([^\s].*)$/;
 
 export interface CreateProxyAgentOptions {
@@ -30,24 +31,18 @@ export function parseWindowsInternetSettings(output: string): ReadonlyMap<string
     return values;
 }
 
-const readWindowsInternetSettings = (): Promise<ReadonlyMap<string, string>> => {
+const readWindowsInternetSettings = async (): Promise<ReadonlyMap<string, string>> => {
     const windowsDirectory = process.env.SystemRoot || process.env.windir;
     const executable = windowsDirectory ? path.join(windowsDirectory, "System32", "reg.exe") : "reg.exe";
-    return new Promise((resolve, reject) => {
-        // REG receives the key as one argument; a shell would make spaces in the key and future values unsafe.
-        execFile(
-            executable,
-            ["QUERY", WINDOWS_INTERNET_SETTINGS_KEY],
-            { encoding: "utf8", windowsHide: true },
-            (error, stdout) => {
-                if (error) {
-                    reject(error);
-                    return;
-                }
-                resolve(parseWindowsInternetSettings(stdout));
-            },
-        );
+    // REG receives the key as one argument; a shell would make spaces in the key and future values unsafe.
+    const result = await runProcess(executable, ["QUERY", WINDOWS_INTERNET_SETTINGS_KEY], {
+        captureStdout: true,
+        timeoutMs: WINDOWS_PROXY_QUERY_TIMEOUT_MS,
     });
+    if (result.exitCode !== 0) {
+        throw new Error(`reg.exe exited with code ${result.exitCode === null ? "unknown" : result.exitCode}.`);
+    }
+    return parseWindowsInternetSettings(result.stdout);
 };
 
 class InvalidProxyServerError extends Error {}

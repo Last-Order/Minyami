@@ -11,6 +11,8 @@ export interface MuxRequest {
     readonly inputs: readonly MuxInput[];
     /** The muxer must publish its completed container at this exact path. */
     readonly outputPath: string;
+    readonly signal?: AbortSignal;
+    readonly timeoutMs?: number;
 }
 
 /** A container implementation independent from download protocols and lifecycle state. */
@@ -19,6 +21,6 @@ export interface Muxer {
     readonly outputContainer: MediaContainer;
     /** Whether this muxer keeps inputs on their shared presentation timeline. */
     readonly preservesTimestamps?: boolean;
-    isAvailable(): Promise<boolean>;
+    isAvailable(signal?: AbortSignal): Promise<boolean>;
     mux(request: MuxRequest): Promise<void>;
 }

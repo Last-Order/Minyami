@@ -2,9 +2,14 @@ import * as fs from "fs";
 import * as path from "path";
 import { describe, expect, test } from "vitest";
 import { IsoBmffSampleAesHandler } from "@/core/download/encryption/sample_aes/iso_bmff/handler";
-import { Mp4DecryptRunner, Mp4DecryptRunResult } from "@/core/download/encryption/sample_aes/iso_bmff/runner";
+import {
+    Mp4DecryptRunner,
+    Mp4DecryptRunResult,
+    SystemMp4DecryptRunner,
+} from "@/core/download/encryption/sample_aes/iso_bmff/runner";
 import { FatalDecryptionError } from "@/core/download/encryption/types";
 import { runWithAbortSignal } from "@/utils/abort";
+import { ProcessAbortError } from "@/utils/process";
 import { withTempDirectory } from "../../../helpers/filesystem";
 import {
     createClearInitialization,
@@ -18,13 +23,13 @@ class CopyingRunner implements Mp4DecryptRunner {
 
     constructor(
         private readonly clearInitialization: Buffer,
-        private readonly fail = false,
+        private readonly failure?: Error,
     ) {}
 
     async run(arguments_: readonly string[]): Promise<Mp4DecryptRunResult> {
         (this.calls as string[][]).push([...arguments_]);
-        if (this.fail) {
-            throw new Error("ERROR: fixture failure");
+        if (this.failure) {
+            throw this.failure;
         }
         const inputPath = arguments_[arguments_.length - 2];
         const outputPath = arguments_[arguments_.length - 1];
@@ -95,7 +100,9 @@ describe("IsoBmffSampleAesHandler", () => {
             const inputPath = path.join(directory, "encrypted-init.mp4");
             const outputPath = path.join(directory, "clear-init.mp4");
             fs.writeFileSync(inputPath, createProtectedInitialization());
-            const handler = new IsoBmffSampleAesHandler(new CopyingRunner(createClearInitialization(), true));
+            const handler = new IsoBmffSampleAesHandler(
+                new CopyingRunner(createClearInitialization(), new Error("ERROR: fixture failure")),
+            );
 
             await expect(
                 runWithAbortSignal(new AbortController().signal, () =>
@@ -110,5 +117,33 @@ describe("IsoBmffSampleAesHandler", () => {
             expect(fs.existsSync(inputPath)).toBe(true);
             expect(fs.existsSync(outputPath)).toBe(false);
         });
+    });
+});
+
+describe("SystemMp4DecryptRunner", () => {
+    test("rejects Bento4 ERROR lines even on exit code 0 and after diagnostic truncation", async () => {
+        const runner = new SystemMp4DecryptRunner(process.execPath);
+
+        await expect(runner.run(["-e", "process.stderr.write('WARNING: benign\\n');"])).resolves.toEqual({
+            stderr: "WARNING: benign",
+        });
+
+        await expect(runner.run(["-e", "process.stderr.write('WARNING: ok\\nERROR: bad key\\n');"])).rejects.toThrow(
+            "ERROR: bad key",
+        );
+
+        await expect(
+            runner.run(["-e", "process.stderr.write('W'.repeat(1024 * 1024 + 128) + '\\nERROR: late failure\\n');"]),
+        ).rejects.toThrow("[diagnostic output truncated]");
+    });
+
+    test("supports ALS AbortSignal cancellation", async () => {
+        const runner = new SystemMp4DecryptRunner(process.execPath);
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(), 80);
+
+        await expect(
+            runWithAbortSignal(controller.signal, () => runner.run(["-e", "setInterval(() => {}, 1000);"])),
+        ).rejects.toBeInstanceOf(ProcessAbortError);
     });
 });

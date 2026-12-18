@@ -2,21 +2,23 @@ import { MATROSKA_CONTAINER, MediaContainer, MP4_CONTAINER } from "../media_cont
 import { ExecutableRunner, SystemExecutableRunner } from "./executable_runner";
 import { Muxer, MuxRequest } from "./types";
 
-export class FFmpegMuxer implements Muxer {
+export type FFmpegOutputFormat = "mp4" | "mkv";
+
+class ConfigurableFFmpegMuxer implements Muxer {
     readonly name = "ffmpeg";
     readonly outputContainer: MediaContainer;
     readonly preservesTimestamps: boolean;
 
     constructor(
-        private readonly runner: ExecutableRunner = new SystemExecutableRunner(),
-        format: "mp4" | "mkv" = "mp4",
+        private readonly runner: ExecutableRunner,
+        format: FFmpegOutputFormat = "mp4",
     ) {
         this.outputContainer = format === "mkv" ? MATROSKA_CONTAINER : MP4_CONTAINER;
         this.preservesTimestamps = format === "mkv";
     }
 
-    isAvailable(): Promise<boolean> {
-        return this.runner.isAvailable("ffmpeg", ["-version"]);
+    isAvailable(signal?: AbortSignal): Promise<boolean> {
+        return this.runner.isAvailable("ffmpeg", ["-version"], signal ? { signal } : undefined);
     }
 
     mux(request: MuxRequest): Promise<void> {
@@ -46,21 +48,59 @@ export class FFmpegMuxer implements Muxer {
                     disposition || "0",
                 ];
             });
-        return this.runner.run("ffmpeg", [
-            "-nostdin",
-            "-hide_banner",
-            "-loglevel",
-            "error",
-            "-n",
-            ...(this.preservesTimestamps ? ["-copyts"] : []),
-            ...inputs,
-            ...mappings,
-            "-c",
-            "copy",
-            ...(matroska
-                ? [...subtitleOptions, "-avoid_negative_ts", "disabled", "-f", "matroska"]
-                : ["-movflags", "+faststart"]),
-            request.outputPath,
-        ]);
+        const runOptions =
+            request.signal !== undefined || request.timeoutMs !== undefined
+                ? {
+                      ...(request.signal ? { signal: request.signal } : {}),
+                      ...(request.timeoutMs !== undefined ? { timeoutMs: request.timeoutMs } : {}),
+                  }
+                : undefined;
+        return this.runner.run(
+            "ffmpeg",
+            [
+                "-nostdin",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-n",
+                ...(this.preservesTimestamps ? ["-copyts"] : []),
+                ...inputs,
+                ...mappings,
+                "-c",
+                "copy",
+                ...(matroska
+                    ? [...subtitleOptions, "-avoid_negative_ts", "disabled", "-f", "matroska"]
+                    : ["-movflags", "+faststart"]),
+                request.outputPath,
+            ],
+            runOptions,
+        );
+    }
+}
+
+/** Internal factory allowing tests to inject a custom ExecutableRunner without exposing it in public constructors. */
+export function createFFmpegMuxer(runner: ExecutableRunner, format: FFmpegOutputFormat = "mp4"): Muxer {
+    return new ConfigurableFFmpegMuxer(runner, format);
+}
+
+export class FFmpegMuxer implements Muxer {
+    private readonly delegate: Muxer;
+    readonly name = "ffmpeg";
+    readonly outputContainer: MediaContainer;
+    readonly preservesTimestamps: boolean;
+
+    constructor(format: FFmpegOutputFormat = "mp4") {
+        const delegate = new ConfigurableFFmpegMuxer(new SystemExecutableRunner(), format);
+        this.delegate = delegate;
+        this.outputContainer = delegate.outputContainer;
+        this.preservesTimestamps = delegate.preservesTimestamps;
+    }
+
+    isAvailable(signal?: AbortSignal): Promise<boolean> {
+        return this.delegate.isAvailable(signal);
+    }
+
+    mux(request: MuxRequest): Promise<void> {
+        return this.delegate.mux(request);
     }
 }

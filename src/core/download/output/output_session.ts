@@ -5,6 +5,7 @@ import { createContainerOutputPath, MATROSKA_CONTAINER, MediaContainer } from "@
 import { Muxer, MuxInput, selectAvailableMuxer } from "@/core/muxer";
 import { MediaTrack } from "@/core/source/stream_selection";
 import { DownloadTrackId, SourceTrack } from "@/core/source/types";
+import { getOptionalAbortSignal } from "@/utils/abort";
 import logger from "@/utils/log";
 import { TrackArtifact } from "../controller";
 import { DownloadTask } from "../execution/task";
@@ -42,6 +43,7 @@ export class OutputSession {
     readonly outputBasePath: string;
 
     private readonly tracks = new Map<DownloadTrackId, OutputTrack>();
+    private readonly abortController = new AbortController();
     private requiredMuxer?: Muxer;
     private muxedOutputPath?: string;
 
@@ -89,7 +91,7 @@ export class OutputSession {
                 throw new Error("Select an audio or video track to mux with the selected subtitles.");
             }
             // Verify muxer availability before downloading media so subtitle sessions fail fast.
-            this.requiredMuxer = await this.selectRequiredMuxer(MATROSKA_CONTAINER);
+            this.requiredMuxer = await this.selectRequiredMuxer(MATROSKA_CONTAINER, this.resolveSignal());
         }
         for (const track of this.tracks.values()) {
             fs.mkdirSync(track.tempPath);
@@ -113,6 +115,7 @@ export class OutputSession {
     }
 
     async finalize(expectedTaskCounts: ReadonlyMap<DownloadTrackId, number>): Promise<readonly TrackArtifact[]> {
+        const effectiveSignal = this.resolveSignal();
         const errors: unknown[] = [];
         // Settle every track before reporting failure so no writer is left running behind a rejected session.
         await Promise.all(
@@ -128,15 +131,22 @@ export class OutputSession {
         if (errors.length > 0) {
             throw errors[0];
         }
+        if (effectiveSignal.aborted) {
+            throw new Error("Output finalization was aborted.");
+        }
 
         // Cross-track muxing starts only after every ordered writer has closed its immutable inputs.
         const artifacts = this.getTrackArtifacts();
-        await this.muxTrackArtifacts(artifacts);
+        await this.muxTrackArtifacts(artifacts, effectiveSignal);
+        if (effectiveSignal.aborted) {
+            throw new Error("Output finalization was aborted.");
+        }
         await this.publishOutputs();
         return this.getTrackArtifacts();
     }
 
     abort(): void {
+        this.abortController.abort();
         for (const track of this.tracks.values()) {
             track.writer?.abort();
         }
@@ -198,11 +208,11 @@ export class OutputSession {
         );
     }
 
-    private async selectRequiredMuxer(container: MediaContainer): Promise<Muxer> {
+    private async selectRequiredMuxer(container: MediaContainer, signal: AbortSignal): Promise<Muxer> {
         const candidates = this.config.muxers.filter(
             ({ outputContainer }) => outputContainer.extension === container.extension,
         );
-        const muxer = await selectAvailableMuxer(candidates, true);
+        const muxer = await selectAvailableMuxer(candidates, { preserveTimestamps: true, signal });
         if (!muxer) {
             throw new Error(
                 "MKV subtitle muxing requires FFmpeg on PATH or a configured MKV muxer that preserves timestamps.",
@@ -211,7 +221,7 @@ export class OutputSession {
         return muxer;
     }
 
-    private async muxTrackArtifacts(artifacts: readonly TrackArtifact[]): Promise<void> {
+    private async muxTrackArtifacts(artifacts: readonly TrackArtifact[], signal: AbortSignal): Promise<void> {
         const requiredMuxer = this.requiredMuxer;
         const hasVideo = artifacts.some((artifact) => artifact.mediaTrack.type === "video");
         const hasAudio = artifacts.some((artifact) => artifact.mediaTrack.type === "audio");
@@ -230,7 +240,7 @@ export class OutputSession {
             return;
         }
 
-        const muxer = requiredMuxer ?? (await selectAvailableMuxer(this.config.muxers));
+        const muxer = requiredMuxer ?? (await selectAvailableMuxer(this.config.muxers, { signal }));
         if (!muxer) {
             logger.warning("No available muxer was found. Keep the independently merged track files.");
             return;
@@ -247,7 +257,10 @@ export class OutputSession {
         );
         logger.info(`Muxing tracks with ${muxer.name}...`);
         try {
-            await muxer.mux({ inputs, outputPath });
+            await muxer.mux({ inputs, outputPath, signal });
+            if (signal.aborted) {
+                throw new Error("Muxing was aborted.");
+            }
             const output = await fs.promises.stat(outputPath).catch((error: NodeJS.ErrnoException) => {
                 if (error.code === "ENOENT") {
                     return undefined;
@@ -261,7 +274,7 @@ export class OutputSession {
                 throw new Error(`Muxer ${muxer.name} did not create a non-empty output file: ${outputPath}`);
             }
         } catch (error) {
-            // A failed container must not be published; per-track artifacts remain recoverable.
+            // A failed or aborted container must not be published; per-track artifacts remain recoverable.
             await fs.promises.unlink(outputPath).catch(() => undefined);
             throw error;
         }
@@ -297,6 +310,11 @@ export class OutputSession {
                 track.outputPaths[index] = await publish(track.outputPaths[index]);
             }
         }
+    }
+
+    private resolveSignal(): AbortSignal {
+        const ambient = getOptionalAbortSignal();
+        return ambient ? AbortSignal.any([ambient, this.abortController.signal]) : this.abortController.signal;
     }
 
     private getTrack(trackId: DownloadTrackId): OutputTrack {

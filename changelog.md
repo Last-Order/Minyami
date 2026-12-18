@@ -10,6 +10,13 @@
 
 ### Changed
 
+-   Unify external subprocess execution (`ffmpeg`, `mkvmerge`, `mp4decrypt`, and Windows registry proxy discovery) behind
+    a shared runner with `windowsHide: true`, `AbortSignal` cancellation, timeout enforcement with graceful-to-forced
+    termination, and a consistent bounded diagnostic capture strategy.
+-   Extend `Muxer.isAvailable` and `MuxRequest` with cancellation/timeout options, remove internal `ExecutableRunner`
+    from public exports and built-in muxer constructors (`new FFmpegMuxer(format?)`, `new MkvmergeMuxer()`), and allow
+    `controller.abort()` to cancel muxer availability probes and active muxing during finalization while preserving
+    recoverable track files.
 -   Remove process-wide logger and proxy singletons from the reusable core: CLI proxy discovery now resolves default
     proxies explicitly before creating the downloader, and non-TTY chunk progress lines are formatted in the CLI layer.
 -   Write console error logs to `stderr` instead of `stdout`, and replace CLI flag names in core warning and error

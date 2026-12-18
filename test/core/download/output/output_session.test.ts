@@ -3,8 +3,8 @@ import * as path from "path";
 import { describe, expect, test, vi } from "vitest";
 import { OutputSession } from "@/core/download/output/output_session";
 import { MPEG_TS_CONTAINER } from "@/core/media_container";
-import { ExecutableRunner, MkvmergeMuxer } from "@/core/muxer";
-import { ExecutableExitError } from "@/core/muxer/executable_runner";
+import { ExecutableExitError, ExecutableRunner } from "@/core/muxer/executable_runner";
+import { createMkvmergeMuxer } from "@/core/muxer/mkvmerge";
 import logger from "@/utils/log";
 import { withTempDirectory } from "../../../helpers/filesystem";
 
@@ -40,7 +40,7 @@ describe("staged output session", () => {
                     outputBasePath: path.join(directory, "media"),
                     noMerge: false,
                     keepTemporaryFiles: false,
-                    muxers: [new MkvmergeMuxer(runner)],
+                    muxers: [createMkvmergeMuxer(runner)],
                 });
                 await session.allocateWorkspace();
                 await session.configureTracks(

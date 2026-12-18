@@ -314,6 +314,108 @@ describe("download output muxing", () => {
             await close(server);
         }
     });
+
+    test("hard abort during finalization cancels active muxing and preserves recoverable tracks", async () => {
+        const server = http.createServer((request, response) => response.end(request.url!.slice(1)));
+        const baseUrl = await listen(server);
+
+        try {
+            await withTempDirectory("minyami-mux-abort-", async (directory) => {
+                const output = path.join(directory, "media.mkv");
+                let muxStarted!: () => void;
+                const muxStartedPromise = new Promise<void>((resolve) => {
+                    muxStarted = resolve;
+                });
+                let observedSignal: AbortSignal | undefined;
+                const hangingMuxer: Muxer = {
+                    name: "hanging",
+                    outputContainer: MATROSKA_CONTAINER,
+                    async isAvailable() {
+                        return true;
+                    },
+                    mux(request) {
+                        observedSignal = request.signal;
+                        fs.writeFileSync(request.outputPath, "partial-mux");
+                        muxStarted();
+                        return new Promise<void>((_, reject) => {
+                            request.signal?.addEventListener("abort", () => reject(new Error("mux aborted")), {
+                                once: true,
+                            });
+                        });
+                    },
+                };
+                const downloader = createDownloader(createTwoTrackSource(baseUrl), {
+                    output,
+                    tempDir: directory,
+                    muxers: [hangingMuxer],
+                });
+
+                const completion = downloader.download();
+                await muxStartedPromise;
+                downloader.abort();
+                await completion;
+
+                const snapshot = downloader.getSnapshot();
+                expect(observedSignal?.aborted).toBe(true);
+                expect(snapshot.status).toBe("aborted");
+                expect(fs.existsSync(output)).toBe(false);
+                expect(fs.existsSync(path.join(snapshot.tempPath, "media.mkv"))).toBe(false);
+                expect(snapshot.outputPaths.map((file) => fs.readFileSync(file, "utf8"))).toEqual(["video", "audio"]);
+            });
+        } finally {
+            await close(server);
+        }
+    });
+
+    test("abort during preparing cancels required subtitle muxer availability probe", async () => {
+        await withTempDirectory("minyami-mux-probe-abort-", async (directory) => {
+            let probeStarted!: () => void;
+            const probeStartedPromise = new Promise<void>((resolve) => {
+                probeStarted = resolve;
+            });
+            let observedSignal: AbortSignal | undefined;
+            const slowMuxer: Muxer = {
+                name: "slow-ffmpeg",
+                outputContainer: MATROSKA_CONTAINER,
+                preservesTimestamps: true,
+                isAvailable(signal) {
+                    observedSignal = signal;
+                    probeStarted();
+                    return new Promise<boolean>((_, reject) => {
+                        signal?.addEventListener("abort", () => reject(new Error("probe aborted")), { once: true });
+                    });
+                },
+                async mux() {},
+            };
+            const subtitleSource: DownloadSource = {
+                sourcePath: "custom://subtitle-probe",
+                continuous: false,
+                async prepare() {
+                    return {
+                        container: MPEG_TS_CONTAINER,
+                        tracks: [
+                            { id: "video", mediaTrack: { id: "v", type: "video" }, sourcePath: "custom://v" },
+                            { id: "sub", mediaTrack: { id: "s", type: "subtitle" }, sourcePath: "custom://s" },
+                        ],
+                    };
+                },
+                async *discover() {},
+            };
+            const downloader = createDownloader(subtitleSource, {
+                output: path.join(directory, "media.mkv"),
+                tempDir: directory,
+                muxers: [slowMuxer],
+            });
+
+            const completion = downloader.download();
+            await probeStartedPromise;
+            downloader.abort();
+            await completion;
+
+            expect(observedSignal?.aborted).toBe(true);
+            expect(downloader.getSnapshot().status).toBe("aborted");
+        });
+    });
 });
 
 function createTwoTrackSource(
